@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+.open-next/
+.dev.vars
+cloudflare-env.d.ts
+*.log
+.DS_Store
+coverage/
+.turbo/

@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:16-alpine
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: vibe
+      POSTGRES_PASSWORD: vibe_dev_password
+      POSTGRES_DB: vibe_kanban
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vibe -d vibe_kanban"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://vibe:vibe_dev_password@db:5432/vibe_kanban
+      JWT_SECRET: dev-secret-change-in-production-min-32-chars!!
+      NODE_ENV: development
+      PORT: "3000"
+      HOST: "0.0.0.0"
+      LOG_LEVEL: info
+    volumes:
+      - ./server/src:/app/src:ro
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    ports:
+      - "3001:3001"
+    depends_on:
+      - server
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:3000
+      PORT: "3001"
+    volumes:
+      - ./client/src:/app/src:ro
+
+volumes:
+  pgdata:

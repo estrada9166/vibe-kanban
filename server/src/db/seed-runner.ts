@@ -1,0 +1,37 @@
+import { Kysely, PostgresDialect } from "kysely";
+import pg from "pg";
+
+const DATABASE_URL = process.env.DATABASE_URL || "postgresql://vibe:vibe_dev_password@localhost:5432/vibe_kanban";
+
+async function runSeeds() {
+  const db = new Kysely({
+    dialect: new PostgresDialect({
+      pool: new pg.Pool({ connectionString: DATABASE_URL }),
+    }),
+  });
+
+  console.log("Running seeds...");
+
+  try {
+    // Import and run seed files in order
+    const seedFiles = ["001_agents", "002_demo"];
+
+    for (const seedFile of seedFiles) {
+      const mod = await import(`./seeds/${seedFile}.js`);
+      if (mod.seed) {
+        await mod.seed(db);
+        console.log(`  ✓ ${seedFile}`);
+      }
+    }
+
+    console.log("Seeds complete.");
+  } catch (error) {
+    console.error("Seeding failed:", error);
+    await db.destroy();
+    process.exit(1);
+  }
+
+  await db.destroy();
+}
+
+runSeeds();

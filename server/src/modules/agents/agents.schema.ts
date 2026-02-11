@@ -1,0 +1,36 @@
+import { z } from "zod";
+import { zodToJsonSchema } from "zod-to-json-schema";
+
+export const createAgentSchema = z.object({
+  name: z
+    .string()
+    .min(1)
+    .max(100)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Must be a lowercase slug (e.g. 'my-agent')"),
+  display_name: z.string().min(1).max(255),
+  description: z.string().min(1),
+  system_prompt: z.string().min(1),
+  capabilities: z.array(z.string()).default([]),
+  default_role: z.string().max(100).optional(),
+  category: z.string().max(100).optional(),
+  is_public: z.boolean().default(false),
+  metadata: z.record(z.unknown()).optional(),
+});
+
+export const updateAgentSchema = createAgentSchema.partial();
+
+export const listAgentsQuerySchema = z.object({
+  category: z.string().optional(),
+  is_public: z.enum(["true", "false"]).optional(),
+  search: z.string().optional(),
+  page: z.string().optional(),
+  per_page: z.string().optional(),
+});
+
+export type CreateAgentInput = z.infer<typeof createAgentSchema>;
+export type UpdateAgentInput = z.infer<typeof updateAgentSchema>;
+export type ListAgentsQuery = z.infer<typeof listAgentsQuerySchema>;
+
+export const createAgentJsonSchema = zodToJsonSchema(createAgentSchema, "CreateAgentInput");
+export const updateAgentJsonSchema = zodToJsonSchema(updateAgentSchema, "UpdateAgentInput");
+export const listAgentsQueryJsonSchema = zodToJsonSchema(listAgentsQuerySchema, "ListAgentsQuery");

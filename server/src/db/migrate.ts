@@ -1,0 +1,45 @@
+import { promises as fs } from "fs";
+import path from "path";
+import { Kysely, Migrator, FileMigrationProvider, PostgresDialect } from "kysely";
+import pg from "pg";
+
+const DATABASE_URL = process.env.DATABASE_URL || "postgresql://vibe:vibe_dev_password@localhost:5432/vibe_kanban";
+
+async function runMigrations() {
+  const db = new Kysely({
+    dialect: new PostgresDialect({
+      pool: new pg.Pool({ connectionString: DATABASE_URL }),
+    }),
+  });
+
+  const migrator = new Migrator({
+    db,
+    provider: new FileMigrationProvider({
+      fs,
+      path,
+      migrationFolder: path.join(import.meta.dirname || __dirname, "migrations"),
+    }),
+  });
+
+  console.log("Running migrations...");
+  const { error, results } = await migrator.migrateToLatest();
+
+  results?.forEach((it) => {
+    if (it.status === "Success") {
+      console.log(`  ✓ ${it.migrationName}`);
+    } else if (it.status === "Error") {
+      console.error(`  ✗ ${it.migrationName}`);
+    }
+  });
+
+  if (error) {
+    console.error("Migration failed:", error);
+    await db.destroy();
+    process.exit(1);
+  }
+
+  console.log("Migrations complete.");
+  await db.destroy();
+}
+
+runMigrations();

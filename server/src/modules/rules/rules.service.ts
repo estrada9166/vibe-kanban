@@ -1,0 +1,137 @@
+import { type Kysely, sql } from "kysely";
+import type { Database } from "../../db/types.js";
+import { AppError } from "../../shared/errors.js";
+import { parsePagination, buildPaginationMeta, type PaginationMeta } from "../../shared/pagination.js";
+import type { CreateRuleInput, UpdateRuleInput, ListRulesQuery } from "./rules.schema.js";
+
+export interface RuleRow {
+  id: string;
+  user_id: string;
+  project_id: string | null;
+  content: string;
+  category: string | null;
+  severity: string;
+  is_active: boolean;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export class RuleService {
+  constructor(private db: Kysely<Database>) {}
+
+  async create(input: CreateRuleInput, userId: string): Promise<RuleRow> {
+    const rule = await this.db
+      .insertInto("rules")
+      .values({
+        user_id: userId,
+        project_id: input.project_id || null,
+        content: input.content,
+        category: input.category || null,
+        severity: input.severity,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    return rule as unknown as RuleRow;
+  }
+
+  async list(filters: ListRulesQuery): Promise<{ data: RuleRow[]; meta: PaginationMeta }> {
+    const { offset, limit, page, perPage } = parsePagination(filters);
+
+    let query = this.db.selectFrom("rules").selectAll();
+    let countQuery = this.db.selectFrom("rules").select(
+      this.db.fn.countAll().as("count")
+    );
+
+    if (filters.project_id) {
+      query = query.where("project_id", "=", filters.project_id);
+      countQuery = countQuery.where("project_id", "=", filters.project_id);
+    }
+
+    if (filters.category) {
+      query = query.where("category", "=", filters.category);
+      countQuery = countQuery.where("category", "=", filters.category);
+    }
+
+    if (filters.severity) {
+      query = query.where("severity", "=", filters.severity);
+      countQuery = countQuery.where("severity", "=", filters.severity);
+    }
+
+    if (filters.is_active !== undefined) {
+      const isActive = filters.is_active === "true";
+      query = query.where("is_active", "=", isActive);
+      countQuery = countQuery.where("is_active", "=", isActive);
+    }
+
+    const countResult = await countQuery.executeTakeFirstOrThrow();
+    const data = await query
+      .orderBy("created_at", "desc")
+      .offset(offset)
+      .limit(limit)
+      .execute();
+
+    return {
+      data: data as unknown as RuleRow[],
+      meta: buildPaginationMeta(Number(countResult.count), page, perPage),
+    };
+  }
+
+  async getById(id: string): Promise<RuleRow> {
+    const rule = await this.db
+      .selectFrom("rules")
+      .selectAll()
+      .where("id", "=", id)
+      .executeTakeFirst();
+
+    if (!rule) {
+      throw AppError.notFound("Rule");
+    }
+    return rule as unknown as RuleRow;
+  }
+
+  async update(id: string, input: UpdateRuleInput, userId: string): Promise<RuleRow> {
+    const rule = await this.getById(id);
+
+    if (rule.user_id !== userId) {
+      throw AppError.forbidden("You can only update rules you created");
+    }
+
+    const updateData: Record<string, unknown> = {};
+    if (input.content !== undefined) updateData.content = input.content;
+    if (input.category !== undefined) updateData.category = input.category;
+    if (input.severity !== undefined) updateData.severity = input.severity;
+    if (input.is_active !== undefined) updateData.is_active = input.is_active;
+    updateData.updated_at = sql`now()`;
+
+    const updated = await this.db
+      .updateTable("rules")
+      .set(updateData)
+      .where("id", "=", id)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    return updated as unknown as RuleRow;
+  }
+
+  async toggleActive(id: string, userId: string): Promise<RuleRow> {
+    const rule = await this.getById(id);
+
+    if (rule.user_id !== userId) {
+      throw AppError.forbidden("You can only toggle rules you created");
+    }
+
+    const updated = await this.db
+      .updateTable("rules")
+      .set({
+        is_active: !rule.is_active,
+        updated_at: sql`now()`,
+      })
+      .where("id", "=", id)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    return updated as unknown as RuleRow;
+  }
+}

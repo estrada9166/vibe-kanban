@@ -14,6 +14,7 @@ import taskRoutes from "./modules/tasks/tasks.routes.js";
 import learningRoutes from "./modules/learnings/learnings.routes.js";
 import ruleRoutes from "./modules/rules/rules.routes.js";
 import skillsRoutes from "./modules/skills/skills.routes.js";
+import projectRoutes from "./modules/projects/projects.routes.js";
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({
@@ -96,13 +97,16 @@ export async function buildApp(): Promise<FastifyInstance> {
     timestamp: new Date().toISOString(),
   }));
 
-  // --- Route modules ---
-  await app.register(authRoutes);
-  await app.register(agentRoutes);
-  await app.register(taskRoutes);
-  await app.register(learningRoutes);
-  await app.register(ruleRoutes);
-  await app.register(skillsRoutes);
+  // --- Route modules (all under /api prefix) ---
+  await app.register(async (api) => {
+    await api.register(authRoutes);
+    await api.register(agentRoutes);
+    await api.register(taskRoutes);
+    await api.register(learningRoutes);
+    await api.register(ruleRoutes);
+    await api.register(skillsRoutes);
+    await api.register(projectRoutes);
+  }, { prefix: "/api" });
 
   return app;
 }

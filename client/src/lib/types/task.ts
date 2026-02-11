@@ -64,7 +64,7 @@ export interface TaskFilters {
   role?: string;
   search?: string;
   page?: number;
-  limit?: number;
+  per_page?: number;
   sort_by?: "created_at" | "updated_at" | "priority" | "status" | "title";
   sort_order?: "asc" | "desc";
 }

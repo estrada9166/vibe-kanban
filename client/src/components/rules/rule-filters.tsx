@@ -38,14 +38,14 @@ export function RuleFilters({
         className="h-8 w-36 text-sm"
       />
       <Select
-        value={severity}
-        onValueChange={(v) => onSeverityChange(v as RuleSeverity | "")}
+        value={severity || "all"}
+        onValueChange={(v) => onSeverityChange(v === "all" ? "" : (v as RuleSeverity))}
       >
         <SelectTrigger className="h-8 w-32 text-xs">
           <SelectValue placeholder="Severity" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="">All</SelectItem>
+          <SelectItem value="all">All</SelectItem>
           {RULE_SEVERITIES.map((s) => (
             <SelectItem key={s.value} value={s.value}>
               <span className={s.color}>{s.label}</span>

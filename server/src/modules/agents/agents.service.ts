@@ -55,23 +55,17 @@ export class AgentService {
     return agent as unknown as AgentRow;
   }
 
-  async list(filters: ListAgentsQuery): Promise<{ data: AgentRow[]; meta: PaginationMeta }> {
+  async list(filters: ListAgentsQuery, userId: string): Promise<{ data: AgentRow[]; meta: PaginationMeta }> {
     const { offset, limit, page, perPage } = parsePagination(filters);
 
-    let query = this.db.selectFrom("agents").selectAll();
+    let query = this.db.selectFrom("agents").selectAll().where("created_by", "=", userId);
     let countQuery = this.db.selectFrom("agents").select(
       this.db.fn.countAll().as("count")
-    );
+    ).where("created_by", "=", userId);
 
     if (filters.category) {
       query = query.where("category", "=", filters.category);
       countQuery = countQuery.where("category", "=", filters.category);
-    }
-
-    if (filters.is_public !== undefined) {
-      const isPublic = filters.is_public === "true";
-      query = query.where("is_public", "=", isPublic);
-      countQuery = countQuery.where("is_public", "=", isPublic);
     }
 
     if (filters.search) {
@@ -158,17 +152,47 @@ export class AgentService {
     await this.db.deleteFrom("agents").where("id", "=", id).execute();
   }
 
-  async pull(id: string): Promise<AgentRow> {
-    const agent = await this.getById(id);
+  async pull(id: string, userId: string): Promise<AgentRow> {
+    const source = await this.getById(id);
 
-    // Atomically increment usage count
+    // Check if user already has an agent with this name
+    const existing = await this.db
+      .selectFrom("agents")
+      .selectAll()
+      .where("name", "=", source.name)
+      .where("created_by", "=", userId)
+      .executeTakeFirst();
+
+    if (existing) {
+      throw AppError.conflict("You already have an agent with this name", { field: "name" });
+    }
+
+    // Increment usage count on the source agent
     await this.db
       .updateTable("agents")
       .set({ usage_count: sql`usage_count + 1` })
       .where("id", "=", id)
       .execute();
 
-    return { ...agent, usage_count: agent.usage_count + 1 };
+    // Copy the agent into the user's collection
+    const copy = await this.db
+      .insertInto("agents")
+      .values({
+        name: source.name,
+        display_name: source.display_name,
+        description: source.description,
+        system_prompt: source.system_prompt,
+        capabilities: JSON.stringify(source.capabilities) as any,
+        default_role: source.default_role,
+        category: source.category,
+        is_public: false,
+        created_by: userId,
+        metadata: JSON.stringify(source.metadata || {}) as any,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    return copy as unknown as AgentRow;
   }
 
   async gallery(): Promise<AgentRow[]> {

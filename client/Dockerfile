@@ -7,6 +7,6 @@ RUN npm install
 
 COPY . .
 
-EXPOSE 3001
+EXPOSE 4001
 
-CMD ["npx", "next", "dev", "--port", "3001"]
+CMD ["npx", "next", "dev", "--port", "4001"]

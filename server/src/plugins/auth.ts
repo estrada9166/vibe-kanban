@@ -5,6 +5,7 @@ export interface JwtUser {
   id: string;
   username: string;
   display_name: string | null;
+  token_version: number;
 }
 
 declare module "fastify" {
@@ -32,8 +33,27 @@ export default fp(
           statusCode: 401,
           details: {},
         });
+        return;
+      }
+
+      // After jwtVerify succeeds, verify token_version
+      const dbUser = await fastify.db
+        .selectFrom("users")
+        .select(["token_version", "is_active"])
+        .where("id", "=", request.user.id)
+        .executeTakeFirst();
+
+      const jwtVersion = request.user.token_version ?? 0;
+      if (!dbUser || !dbUser.is_active || dbUser.token_version !== jwtVersion) {
+        reply.status(401).send({
+          error: "UNAUTHORIZED",
+          message: "Token has been revoked",
+          statusCode: 401,
+          details: {},
+        });
+        return;
       }
     });
   },
-  { name: "auth", dependencies: [] }
+  { name: "auth", dependencies: ["database"] }
 );

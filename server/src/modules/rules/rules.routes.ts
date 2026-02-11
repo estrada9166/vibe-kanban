@@ -32,7 +32,7 @@ export default async function ruleRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const query = listRulesQuerySchema.parse(request.query);
-    return ruleService.list(query);
+    return ruleService.list(query, request.user.id);
   });
 
   // GET /rules/:id
@@ -49,7 +49,7 @@ export default async function ruleRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const { id } = request.params as { id: string };
-    const data = await ruleService.getById(id);
+    const data = await ruleService.getById(id, request.user.id);
     return { data };
   });
 
@@ -71,6 +71,24 @@ export default async function ruleRoutes(app: FastifyInstance) {
     const input = updateRuleSchema.parse(request.body);
     const data = await ruleService.update(id, input, request.user.id);
     return { data };
+  });
+
+  // DELETE /rules/:id
+  app.delete("/rules/:id", {
+    schema: {
+      tags: ["rules"],
+      summary: "Delete a rule",
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: "object",
+        properties: { id: { type: "string", format: "uuid" } },
+        required: ["id"],
+      },
+    },
+  }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    await ruleService.delete(id, request.user.id);
+    return reply.status(204).send();
   });
 
   // PATCH /rules/:id/toggle

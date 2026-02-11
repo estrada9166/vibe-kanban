@@ -1,5 +1,5 @@
 import { Kysely, sql } from 'kysely';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 
 export async function seed(db: Kysely<any>): Promise<void> {
   // Clean up in dependency order

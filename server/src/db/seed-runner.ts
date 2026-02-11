@@ -1,7 +1,10 @@
 import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
+import dotenv from "dotenv";
 
-const DATABASE_URL = process.env.DATABASE_URL || "postgresql://vibe:vibe_dev_password@localhost:5432/vibe_kanban";
+dotenv.config();
+
+const DATABASE_URL = process.env.DATABASE_URL || "postgresql://vibe:vibe_dev_password@localhost:5433/vibe_kanban";
 
 async function runSeeds() {
   const db = new Kysely({

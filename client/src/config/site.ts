@@ -1,7 +1,6 @@
 import {
   LayoutDashboard,
   Users,
-  ListTodo,
   BookOpen,
   ShieldCheck,
   Settings,
@@ -24,7 +23,6 @@ export interface NavItem {
 
 export const dashboardNav: NavItem[] = [
   { title: "Board", href: "/board", icon: LayoutDashboard },
-  { title: "List", href: "/list", icon: ListTodo },
   { title: "Agents", href: "/agents", icon: Users },
   { title: "Learnings", href: "/learnings", icon: Lightbulb },
   { title: "Rules", href: "/rules", icon: ShieldCheck },
@@ -34,6 +32,5 @@ export const dashboardNav: NavItem[] = [
 
 export const marketingNav = [
   { title: "Features", href: "/#features" },
-  { title: "Agents", href: "/agents" },
   { title: "Docs", href: "/docs" },
 ];

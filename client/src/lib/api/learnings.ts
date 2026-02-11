@@ -13,10 +13,10 @@ export const learningsApi = {
     apiClient.get<PaginatedResponse<Learning>>("/api/learnings", filters as Record<string, string | string[] | number | boolean | undefined>),
 
   get: (id: string) =>
-    apiClient.get<Learning>(`/api/learnings/${id}`),
+    apiClient.get<{ data: Learning }>(`/api/learnings/${id}`).then((res) => res.data),
 
   create: (input: CreateLearningInput) =>
-    apiClient.post<Learning>("/api/learnings", input),
+    apiClient.post<{ data: Learning }>("/api/learnings", input).then((res) => res.data),
 
   delete: (id: string) =>
     apiClient.delete<void>(`/api/learnings/${id}`),
@@ -27,13 +27,13 @@ export const rulesApi = {
     apiClient.get<PaginatedResponse<Rule>>("/api/rules", filters as Record<string, string | string[] | number | boolean | undefined>),
 
   get: (id: string) =>
-    apiClient.get<Rule>(`/api/rules/${id}`),
+    apiClient.get<{ data: Rule }>(`/api/rules/${id}`).then((res) => res.data),
 
   create: (input: CreateRuleInput) =>
-    apiClient.post<Rule>("/api/rules", input),
+    apiClient.post<{ data: Rule }>("/api/rules", input).then((res) => res.data),
 
   update: (id: string, input: UpdateRuleInput) =>
-    apiClient.patch<Rule>(`/api/rules/${id}`, input),
+    apiClient.patch<{ data: Rule }>(`/api/rules/${id}`, input).then((res) => res.data),
 
   delete: (id: string) =>
     apiClient.delete<void>(`/api/rules/${id}`),

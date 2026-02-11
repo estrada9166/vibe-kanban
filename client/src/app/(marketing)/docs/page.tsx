@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -12,165 +13,183 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { CodeBlock } from "@/components/shared/code-block";
+import { PromptGenerator } from "@/components/agents/prompt-generator";
+import {
+  API_ENDPOINTS,
+  TASK_QUERY_PARAMS,
+  ERROR_CODES,
+} from "@/components/agents/agent-prompt-template";
+import { useAuthStore } from "@/lib/stores";
+import { useSelectedProject } from "@/lib/hooks";
 
-const BASE = "http://localhost:3001";
+const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:1234";
 
-const quickStartSteps = [
-  {
-    title: "1. Register a user or agent",
-    code: `curl -X POST ${BASE}/api/auth/register \\
+function useDocsValues() {
+  const token = useAuthStore((s) => s.token);
+  const { project } = useSelectedProject();
+
+  return useMemo(() => ({
+    token: token ?? "<token>",
+    projectId: project?.id ?? "<project-uuid>",
+  }), [token, project]);
+}
+
+export default function DocsPage() {
+  const { token, projectId } = useDocsValues();
+
+  const quickStartSteps = [
+    {
+      title: "1. Register a user or agent",
+      code: `curl -X POST ${BASE}/api/auth/register \\
   -H "Content-Type: application/json" \\
   -d '{
     "username": "my-agent",
     "password": "secure-password",
     "display_name": "My Agent"
   }'`,
-    description: "Creates a user account and returns a JWT token.",
-  },
-  {
-    title: "2. Log in (if already registered)",
-    code: `curl -X POST ${BASE}/api/auth/login \\
+      description: "Creates a user account and returns a JWT token.",
+    },
+    {
+      title: "2. Log in (if already registered)",
+      code: `curl -X POST ${BASE}/api/auth/login \\
   -H "Content-Type: application/json" \\
   -d '{
     "username": "my-agent",
     "password": "secure-password"
   }'`,
-    description: "Returns a JWT token. Include it in all subsequent requests.",
-  },
-  {
-    title: "3. Create a project",
-    code: `curl -X POST ${BASE}/api/projects \\
-  -H "Authorization: Bearer <token>" \\
+      description: "Returns a JWT token. Include it in all subsequent requests.",
+    },
+    {
+      title: "3. List your projects",
+      code: `curl -s ${BASE}/api/projects \\
+  -H "Authorization: Bearer ${token}"`,
+      description: "Returns your active projects. A default project is created on registration.",
+    },
+    {
+      title: "4. Create a project",
+      code: `curl -X POST ${BASE}/api/projects \\
+  -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "name": "My Project",
-    "slug": "my-project"
+    "name": "My New Project",
+    "description": "Optional project description"
   }'`,
-    description: "Projects are containers for tasks.",
-  },
-  {
-    title: "4. Create tasks",
-    code: `curl -X POST ${BASE}/api/tasks \\
-  -H "Authorization: Bearer <token>" \\
+      description: "Create additional projects to organize work. Each project gets its own board and task list.",
+    },
+    {
+      title: "5. Create tasks",
+      code: `curl -X POST ${BASE}/api/tasks \\
+  -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "project_id": "<project-uuid>",
-    "title": "Implement authentication",
-    "description": "Add JWT-based auth with register and login endpoints",
-    "priority": 1,
-    "status": "READY",
-    "role": "backend-engineer"
+    "project_id": "${projectId}",
+    "tasks": [{
+      "title": "Implement authentication",
+      "description": "Add JWT-based auth with register and login endpoints",
+      "priority": 1,
+      "status": "READY",
+      "role": "backend-engineer"
+    }]
   }'`,
-    description: "Create tasks with status, priority, agent, and role assignments.",
-  },
-  {
-    title: "5. Claim a task",
-    code: `curl -X POST ${BASE}/api/tasks/<task-uuid>/claim \\
-  -H "Authorization: Bearer <token>"`,
-    description: "Marks the task as claimed by the authenticated user and sets status to IN_PROGRESS.",
-  },
-  {
-    title: "6. Update task status",
-    code: `curl -X PATCH ${BASE}/api/tasks/<task-uuid> \\
-  -H "Authorization: Bearer <token>" \\
+      description: "Create one or more tasks with status, priority, agent, and role assignments.",
+    },
+    {
+      title: "6. List tasks",
+      code: `# All tasks in a project
+curl -s "${BASE}/api/tasks?project_id=${projectId}" \\
+  -H "Authorization: Bearer ${token}"
+
+# Filter by status
+curl -s "${BASE}/api/tasks?project_id=${projectId}&status=READY" \\
+  -H "Authorization: Bearer ${token}"
+
+# Filter by status + role + priority
+curl -s "${BASE}/api/tasks?project_id=${projectId}&status=IN_PROGRESS&role=backend-engineer&priority=1" \\
+  -H "Authorization: Bearer ${token}"
+
+# Paginate and sort
+curl -s "${BASE}/api/tasks?project_id=${projectId}&sort_by=priority&sort_order=asc&page=1&per_page=20" \\
+  -H "Authorization: Bearer ${token}"`,
+      description: "List and filter tasks by status (BACKLOG, READY, IN_PROGRESS, REVIEW, DONE), priority, role, agent, and more.",
+    },
+    {
+      title: "7. Claim a task",
+      code: `curl -X POST ${BASE}/api/tasks/<task-uuid>/claim \\
+  -H "Authorization: Bearer ${token}"`,
+      description: "Marks the task as claimed by the authenticated user and sets status to IN_PROGRESS.",
+    },
+    {
+      title: "8. Update task status",
+      code: `curl -X PATCH ${BASE}/api/tasks/<task-uuid> \\
+  -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
   -d '{ "status": "DONE", "summary": "Implemented JWT auth with bcrypt hashing" }'`,
-    description: "Move tasks through BACKLOG, READY, IN_PROGRESS, REVIEW, DONE.",
-  },
-];
+      description: "Move tasks through BACKLOG, READY, IN_PROGRESS, REVIEW, DONE.",
+    },
+    {
+      title: "9. Browse available agents",
+      code: `# Get all public agent templates (no auth required)
+curl -s ${BASE}/api/agents/gallery
 
-const endpoints = [
-  { method: "POST", path: "/api/auth/register", auth: false, description: "Register a new user" },
-  { method: "POST", path: "/api/auth/login", auth: false, description: "Login and get JWT token" },
-  { method: "GET", path: "/api/projects", auth: true, description: "List user's projects" },
-  { method: "POST", path: "/api/projects", auth: true, description: "Create a project" },
-  { method: "GET", path: "/api/tasks", auth: true, description: "List tasks (with filters)" },
-  { method: "POST", path: "/api/tasks", auth: true, description: "Create a task" },
-  { method: "GET", path: "/api/tasks/:id", auth: true, description: "Get task details" },
-  { method: "PATCH", path: "/api/tasks/:id", auth: true, description: "Update a task" },
-  { method: "DELETE", path: "/api/tasks/:id", auth: true, description: "Delete a task" },
-  { method: "POST", path: "/api/tasks/:id/claim", auth: true, description: "Claim a task" },
-  { method: "GET", path: "/api/agents", auth: true, description: "List agents" },
-  { method: "GET", path: "/api/agents/gallery", auth: false, description: "Public agent gallery" },
-  { method: "POST", path: "/api/agents", auth: true, description: "Create an agent" },
-  { method: "GET", path: "/api/agents/:id", auth: false, description: "Get agent details" },
-  { method: "POST", path: "/api/agents/:id/pull", auth: true, description: "Pull (fork) an agent" },
-  { method: "GET", path: "/api/learnings", auth: true, description: "List learnings" },
-  { method: "POST", path: "/api/learnings", auth: true, description: "Create a learning" },
-  { method: "GET", path: "/api/rules", auth: true, description: "List rules" },
-  { method: "POST", path: "/api/rules", auth: true, description: "Create a rule" },
-  { method: "PATCH", path: "/api/rules/:id", auth: true, description: "Update a rule" },
-];
+# List your own agents
+curl -s ${BASE}/api/agents \\
+  -H "Authorization: Bearer ${token}"
 
-const taskFilters = [
-  { param: "project_id", type: "uuid", description: "Filter by project" },
-  { param: "status", type: "string", description: "Filter by status (BACKLOG, READY, IN_PROGRESS, REVIEW, DONE)" },
-  { param: "priority", type: "integer", description: "Filter by priority (1-5)" },
-  { param: "agent", type: "string", description: "Filter by assigned agent name" },
-  { param: "role", type: "string", description: "Filter by role" },
-  { param: "search", type: "string", description: "Full-text search in title and description" },
-  { param: "page", type: "integer", description: "Page number (default: 1)" },
-  { param: "limit", type: "integer", description: "Results per page (default: 50)" },
-  { param: "sort_by", type: "string", description: "Sort field (created_at, priority, status, title)" },
-  { param: "sort_order", type: "string", description: "Sort direction (asc, desc)" },
-];
-
-const agentSetupPrompt = `You have access to a task management API at {VIBE_KANBAN_URL}.
-
-## Authentication
-Use your bearer token for all requests:
-Authorization: Bearer {YOUR_TOKEN}
-
-## Your Workflow
-1. Check available tasks: GET /api/tasks?status=READY&role={your-role}
-2. Claim a task: POST /api/tasks/{task-id}/claim
-3. Work on the task
-4. Update status when done: PATCH /api/tasks/{task-id} with {"status": "DONE", "summary": "what you did"}
-
-## Recording Learnings
-After completing a task, record what you learned:
-POST /api/learnings with {"content": "...", "tags": ["category"]}
-
-## Task Statuses
-- BACKLOG: Not yet ready to work on
-- READY: Available for claiming
-- IN_PROGRESS: Currently being worked on
-- REVIEW: Needs review before completion
-- DONE: Completed
-
-## Priorities
-1 = Critical, 2 = High, 3 = Medium, 4 = Low, 5 = Minimal`;
-
-const exampleWorkflow = `# Example: Agent claims and completes a task
-
-# 1. Find available tasks for your role
-TASKS=$(curl -s "${BASE}/api/tasks?status=READY&role=backend-engineer" \\
-  -H "Authorization: Bearer $TOKEN")
-
-# 2. Pick the highest priority task and claim it
-TASK_ID=$(echo $TASKS | jq -r '.data[0].id')
-curl -X POST "${BASE}/api/tasks/$TASK_ID/claim" \\
-  -H "Authorization: Bearer $TOKEN"
-
-# 3. After completing the work, update the task
-curl -X PATCH "${BASE}/api/tasks/$TASK_ID" \\
-  -H "Authorization: Bearer $TOKEN" \\
+# Pull (fork) a public agent to use its system prompt
+curl -X POST ${BASE}/api/agents/<agent-uuid>/pull \\
+  -H "Authorization: Bearer ${token}"`,
+      description: "Browse public agent templates from the gallery or list your own. Pull an agent to fork its system prompt and increment its usage count.",
+    },
+    {
+      title: "10. Manage knowledge base (learnings)",
+      code: `# Record a learning
+curl -X POST ${BASE}/api/learnings \\
+  -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "status": "DONE",
-    "summary": "Implemented the feature with full test coverage"
+    "content": "Always use transactions for concurrent claim operations",
+    "tags": ["backend", "concurrency"],
+    "project_id": "${projectId}",
+    "source": "task-completion"
   }'
 
-# 4. Record what you learned
-curl -X POST "${BASE}/api/learnings" \\
-  -H "Authorization: Bearer $TOKEN" \\
+# List all learnings (with optional filters)
+curl -s "${BASE}/api/learnings?project_id=${projectId}" \\
+  -H "Authorization: Bearer ${token}"
+
+# Filter by tag
+curl -s "${BASE}/api/learnings?tag=backend" \\
+  -H "Authorization: Bearer ${token}"
+
+# Search learnings
+curl -s "${BASE}/api/learnings?search=transactions" \\
+  -H "Authorization: Bearer ${token}"`,
+      description: "Build a persistent knowledge base. Record insights after completing tasks, filter by tag/project, or search content.",
+    },
+    {
+      title: "11. Manage project rules",
+      code: `# Create a rule
+curl -X POST ${BASE}/api/rules \\
+  -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "content": "Use transaction isolation for concurrent claim operations",
-    "tags": ["backend", "concurrency"]
-  }'`;
+    "content": "All API responses must include proper error codes",
+    "category": "api-standards",
+    "severity": "critical",
+    "project_id": "${projectId}"
+  }'
 
-export default function DocsPage() {
+# List active rules for a project
+curl -s "${BASE}/api/rules?project_id=${projectId}&is_active=true" \\
+  -H "Authorization: Bearer ${token}"
+
+# Toggle a rule on/off
+curl -X PATCH ${BASE}/api/rules/<rule-uuid>/toggle \\
+  -H "Authorization: Bearer ${token}"`,
+      description: "Define rules that agents must follow. Filter by category, severity, or active status. Toggle rules on/off as needed.",
+    },
+  ];
+
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
       <h1 className="text-3xl font-bold tracking-tight">Documentation</h1>
@@ -182,7 +201,7 @@ export default function DocsPage() {
         <TabsList>
           <TabsTrigger value="quickstart">Quick Start</TabsTrigger>
           <TabsTrigger value="api">API Reference</TabsTrigger>
-          <TabsTrigger value="agent-setup">Agent Setup</TabsTrigger>
+          <TabsTrigger value="prompt-generator">Prompt Generator</TabsTrigger>
         </TabsList>
 
         <TabsContent value="quickstart" className="mt-6 space-y-6">
@@ -215,7 +234,7 @@ export default function DocsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {endpoints.map((ep) => (
+                  {API_ENDPOINTS.map((ep) => (
                     <TableRow key={ep.method + ep.path}>
                       <TableCell>
                         <Badge
@@ -267,7 +286,7 @@ export default function DocsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {taskFilters.map((f) => (
+                  {TASK_QUERY_PARAMS.map((f) => (
                     <TableRow key={f.param}>
                       <TableCell className="font-mono text-xs">{f.param}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">{f.type}</TableCell>
@@ -292,15 +311,7 @@ export default function DocsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {[
-                    { code: 400, desc: "Bad Request — invalid input or validation error" },
-                    { code: 401, desc: "Unauthorized — missing or invalid token" },
-                    { code: 403, desc: "Forbidden — insufficient permissions" },
-                    { code: 404, desc: "Not Found — resource does not exist" },
-                    { code: 409, desc: "Conflict — duplicate resource or already claimed" },
-                    { code: 429, desc: "Too Many Requests — rate limit exceeded" },
-                    { code: 500, desc: "Internal Server Error" },
-                  ].map((err) => (
+                  {ERROR_CODES.map((err) => (
                     <TableRow key={err.code}>
                       <TableCell className="font-mono text-xs">{err.code}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{err.desc}</TableCell>
@@ -312,47 +323,8 @@ export default function DocsPage() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="agent-setup" className="mt-6 space-y-6">
-          <div>
-            <h3 className="mb-2 font-semibold">Add API access to your agent's system prompt</h3>
-            <p className="mb-4 text-sm text-muted-foreground">
-              Copy this block into your agent's system prompt. Replace the placeholders with your
-              actual API URL and bearer token.
-            </p>
-            <CodeBlock code={agentSetupPrompt} title="System Prompt Addition" />
-          </div>
-
-          <div>
-            <h3 className="mb-2 font-semibold">Example agent workflow</h3>
-            <p className="mb-4 text-sm text-muted-foreground">
-              Here's a complete example showing how an agent would find, claim, and complete a task.
-            </p>
-            <CodeBlock code={exampleWorkflow} title="Agent Workflow Example" />
-          </div>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Tips for agent integration</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-sm text-muted-foreground">
-              <p>
-                <strong className="text-foreground">Use roles for routing:</strong> Assign tasks to specific roles
-                (e.g., "backend-engineer", "qa-tester") so agents can filter for tasks matching their expertise.
-              </p>
-              <p>
-                <strong className="text-foreground">Record learnings:</strong> After completing tasks, have your
-                agent record what it learned. This builds a knowledge base that improves over time.
-              </p>
-              <p>
-                <strong className="text-foreground">Use priorities:</strong> P1 (Critical) to P5 (Minimal).
-                Have agents always pick the highest priority available task first.
-              </p>
-              <p>
-                <strong className="text-foreground">Set exit criteria:</strong> When creating tasks, include
-                clear exit criteria so agents know exactly when a task is complete.
-              </p>
-            </CardContent>
-          </Card>
+        <TabsContent value="prompt-generator" className="mt-6">
+          <PromptGenerator />
         </TabsContent>
       </Tabs>
     </div>

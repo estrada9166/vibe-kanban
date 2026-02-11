@@ -111,7 +111,7 @@ export function KanbanBoard({ tasks, projectId }: KanbanBoardProps) {
       onDragOver={handleDragOver}
       onDragEnd={handleDragEnd}
     >
-      <div className="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-4 sm:snap-none">
+      <div className="flex flex-1 snap-x snap-mandatory gap-3 overflow-x-auto pb-4 sm:snap-none">
         {STATUSES.map((status) => (
           <KanbanColumn
             key={status}

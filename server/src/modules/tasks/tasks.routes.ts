@@ -54,7 +54,7 @@ export default async function taskRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const query = listTasksQuerySchema.parse(request.query);
-    return taskService.list(query);
+    return taskService.list(query, request.user.id);
   });
 
   // GET /tasks/:id
@@ -72,7 +72,7 @@ export default async function taskRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const { id } = request.params as { id: string };
-    const data = await taskService.getById(id);
+    const data = await taskService.getById(id, request.user.id);
     return { data };
   });
 
@@ -113,5 +113,24 @@ export default async function taskRoutes(app: FastifyInstance) {
     const { id } = request.params as { id: string };
     const data = await taskService.claim(id, request.user);
     return { data };
+  });
+
+  // DELETE /tasks/:id
+  app.delete("/tasks/:id", {
+    schema: {
+      tags: ["tasks"],
+      summary: "Delete a task",
+      description: "Delete a task. Only the creator or claiming agent can delete. Cannot delete tasks with active dependents.",
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: "object",
+        properties: { id: { type: "string", format: "uuid" } },
+        required: ["id"],
+      },
+    },
+  }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    await taskService.delete(id, request.user);
+    return reply.status(204).send();
   });
 }

@@ -11,7 +11,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CopyButton } from "@/components/shared/copy-button";
 import { AgentPromptBlock } from "@/components/agents/agent-prompt-block";
 import { useAgent, usePullAgent } from "@/lib/hooks";
-import { useAuthStore } from "@/lib/stores";
 import { toast } from "sonner";
 
 export default function AgentDetailPage({
@@ -22,18 +21,17 @@ export default function AgentDetailPage({
   const { id } = use(params);
   const { data: agent, isLoading } = useAgent(id);
   const pullAgent = usePullAgent();
-  const token = useAuthStore((s) => s.token);
 
   const handlePull = () => {
     pullAgent.mutate(id, {
-      onSuccess: () => toast.success("Agent pulled successfully"),
+      onSuccess: () => toast.success("Agent pulled to your collection"),
       onError: (err) => toast.error(err.message),
     });
   };
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+      <div className="space-y-4">
         <Skeleton className="h-8 w-48" />
         <Skeleton className="mt-4 h-4 w-96" />
         <Skeleton className="mt-8 h-64 w-full" />
@@ -43,32 +41,32 @@ export default function AgentDetailPage({
 
   if (!agent) {
     return (
-      <div className="mx-auto max-w-4xl px-4 py-10 text-center sm:px-6">
-        <p className="text-muted-foreground">Agent not found.</p>
+      <div className="py-10 text-center">
+        <p className="text-sm text-muted-foreground">Agent not found.</p>
         <Button variant="outline" className="mt-4" asChild>
-          <Link href="/agents">Back to Gallery</Link>
+          <Link href="/agents">Back to Agents</Link>
         </Button>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+    <div className="space-y-6">
       <Link
         href="/agents"
-        className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
       >
         <ArrowLeft className="h-3 w-3" />
-        Back to Gallery
+        Back to Agents
       </Link>
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex items-start justify-between">
         <div className="flex items-start gap-4">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
             <Bot className="h-6 w-6 text-primary" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">{agent.display_name}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">{agent.display_name}</h1>
             <div className="mt-1 flex items-center gap-2">
               {agent.category && (
                 <Badge variant="secondary">{agent.category}</Badge>
@@ -79,15 +77,13 @@ export default function AgentDetailPage({
             </div>
           </div>
         </div>
-        {token && (
-          <Button onClick={handlePull} disabled={pullAgent.isPending}>
-            <Download className="mr-2 h-4 w-4" />
-            {pullAgent.isPending ? "Pulling..." : "Pull this Agent"}
-          </Button>
-        )}
+        <Button size="sm" onClick={handlePull} disabled={pullAgent.isPending}>
+          <Download className="mr-1.5 h-3.5 w-3.5" />
+          {pullAgent.isPending ? "Pulling..." : "Pull"}
+        </Button>
       </div>
 
-      <Separator className="my-8" />
+      <Separator />
 
       <section className="space-y-6">
         <div>
@@ -124,15 +120,6 @@ export default function AgentDetailPage({
           <div>
             <h2 className="text-lg font-semibold">Default Role</h2>
             <p className="mt-1 text-muted-foreground">{agent.default_role}</p>
-          </div>
-        )}
-
-        {agent.metadata && Object.keys(agent.metadata).length > 0 && (
-          <div>
-            <h2 className="text-lg font-semibold">Metadata</h2>
-            <pre className="mt-2 overflow-x-auto rounded-lg border border-border bg-muted/50 p-4 font-mono text-xs text-muted-foreground">
-              {JSON.stringify(agent.metadata, null, 2)}
-            </pre>
           </div>
         )}
 

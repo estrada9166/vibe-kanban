@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { sql } from "kysely";
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import { AppError } from "../../shared/errors.js";
 import type { RegisterInput, LoginInput } from "./auth.schema.js";
 
@@ -76,10 +76,19 @@ export class AuthService {
       .returning(["id", "username", "display_name", "is_agent", "agent_id"])
       .executeTakeFirstOrThrow();
 
+    // Auto-create a default project for the new user
+    await this.app.db.insertInto("projects").values({
+      name: `${username}'s Project`,
+      slug: username.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+      description: "Your first project. Rename it anytime.",
+      owner_id: user.id,
+    }).execute();
+
     const token = this.app.jwt.sign({
       id: user.id,
       username: user.username,
       display_name: user.display_name,
+      token_version: 0,
     });
 
     return {
@@ -112,6 +121,7 @@ export class AuthService {
       id: user.id,
       username: user.username,
       display_name: user.display_name,
+      token_version: user.token_version,
     });
 
     return {
@@ -127,33 +137,66 @@ export class AuthService {
     };
   }
 
+  async regenerateToken(userId: string): Promise<{ token: string }> {
+    const user = await this.app.db
+      .updateTable("users")
+      .set({ token_version: sql`token_version + 1` })
+      .where("id", "=", userId)
+      .returning(["id", "username", "display_name", "token_version"])
+      .executeTakeFirstOrThrow();
+
+    const token = this.app.jwt.sign({
+      id: user.id,
+      username: user.username,
+      display_name: user.display_name,
+      token_version: user.token_version,
+    });
+
+    return { token };
+  }
+
+  async me(userId: string) {
+    const user = await this.app.db
+      .selectFrom("users")
+      .select(["id", "username", "display_name", "is_agent", "agent_id"])
+      .where("id", "=", userId)
+      .executeTakeFirstOrThrow();
+
+    return user;
+  }
+
   getEndpoints(): EndpointInfo[] {
     return [
-      { method: "POST", path: "/auth/register", description: "Register a new user or agent" },
-      { method: "POST", path: "/auth/login", description: "Log in and receive a JWT token" },
-      { method: "GET", path: "/agents", description: "List all agents (paginated)" },
-      { method: "GET", path: "/agents/gallery", description: "Browse public agent templates" },
-      { method: "GET", path: "/agents/:id", description: "Get agent details" },
-      { method: "POST", path: "/agents", description: "Create a new agent" },
-      { method: "PUT", path: "/agents/:id", description: "Update an agent" },
-      { method: "DELETE", path: "/agents/:id", description: "Delete an agent" },
-      { method: "POST", path: "/agents/:id/pull", description: "Pull a public agent into your account" },
-      { method: "GET", path: "/projects/:projectId/tasks", description: "List tasks (filterable, paginated)" },
-      { method: "GET", path: "/projects/:projectId/tasks/:id", description: "Get task details with dependencies" },
-      { method: "POST", path: "/projects/:projectId/tasks", description: "Create a task" },
-      { method: "POST", path: "/projects/:projectId/tasks/batch", description: "Batch create tasks with dependency resolution" },
-      { method: "PUT", path: "/projects/:projectId/tasks/:id", description: "Update a task" },
-      { method: "DELETE", path: "/projects/:projectId/tasks/:id", description: "Delete a task" },
-      { method: "POST", path: "/projects/:projectId/tasks/:id/claim", description: "Claim a task (agent workflow)" },
-      { method: "GET", path: "/learnings", description: "List learnings (filterable by tags)" },
-      { method: "POST", path: "/learnings", description: "Create a learning" },
-      { method: "PUT", path: "/learnings/:id", description: "Update a learning" },
-      { method: "DELETE", path: "/learnings/:id", description: "Delete a learning" },
-      { method: "GET", path: "/rules", description: "List rules (filterable by severity)" },
-      { method: "POST", path: "/rules", description: "Create a rule" },
-      { method: "PUT", path: "/rules/:id", description: "Update a rule" },
-      { method: "DELETE", path: "/rules/:id", description: "Delete a rule" },
-      { method: "GET", path: "/docs/api", description: "API documentation (markdown)" },
+      { method: "POST", path: "/api/auth/register", description: "Register a new user or agent" },
+      { method: "POST", path: "/api/auth/login", description: "Log in and receive a JWT token" },
+      { method: "GET", path: "/api/auth/me", description: "Get current user info" },
+      { method: "POST", path: "/api/auth/token/regenerate", description: "Regenerate JWT token (revokes old tokens)" },
+      { method: "GET", path: "/api/agents", description: "List all agents (paginated)" },
+      { method: "GET", path: "/api/agents/gallery", description: "Browse public agent templates" },
+      { method: "GET", path: "/api/agents/:id", description: "Get agent details" },
+      { method: "POST", path: "/api/agents", description: "Create a new agent" },
+      { method: "PATCH", path: "/api/agents/:id", description: "Update an agent" },
+      { method: "DELETE", path: "/api/agents/:id", description: "Delete an agent" },
+      { method: "POST", path: "/api/agents/:id/pull", description: "Pull a public agent into your account" },
+      { method: "GET", path: "/api/projects", description: "List projects" },
+      { method: "GET", path: "/api/projects/:id", description: "Get project details" },
+      { method: "POST", path: "/api/projects", description: "Create a project" },
+      { method: "PATCH", path: "/api/projects/:id", description: "Update a project" },
+      { method: "DELETE", path: "/api/projects/:id", description: "Delete a project (soft)" },
+      { method: "GET", path: "/api/tasks?project_id=UUID", description: "List tasks (filterable, paginated)" },
+      { method: "GET", path: "/api/tasks/:id", description: "Get task details with dependencies" },
+      { method: "POST", path: "/api/tasks", description: "Create tasks (batch). Body: {project_id, tasks: [...]}" },
+      { method: "PATCH", path: "/api/tasks/:id", description: "Update a task" },
+      { method: "DELETE", path: "/api/tasks/:id", description: "Delete a task" },
+      { method: "POST", path: "/api/tasks/:id/claim", description: "Claim a task (agent workflow)" },
+      { method: "GET", path: "/api/learnings", description: "List learnings (filterable by tags)" },
+      { method: "POST", path: "/api/learnings", description: "Create a learning" },
+      { method: "PATCH", path: "/api/learnings/:id", description: "Update a learning" },
+      { method: "DELETE", path: "/api/learnings/:id", description: "Delete a learning" },
+      { method: "GET", path: "/api/rules", description: "List rules (filterable by severity)" },
+      { method: "POST", path: "/api/rules", description: "Create a rule" },
+      { method: "PATCH", path: "/api/rules/:id", description: "Update a rule" },
+      { method: "DELETE", path: "/api/rules/:id", description: "Delete a rule" },
       { method: "GET", path: "/docs", description: "Swagger UI" },
       { method: "GET", path: "/health", description: "Health check" },
     ];

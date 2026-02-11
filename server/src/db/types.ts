@@ -8,6 +8,7 @@ export interface UsersTable {
   is_agent: Generated<boolean>;
   agent_id: string | null;
   is_active: Generated<boolean>;
+  token_version: Generated<number>;
   metadata: Generated<Record<string, unknown>>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;

@@ -13,19 +13,23 @@ export const tasksApi = {
     apiClient.get<PaginatedResponse<Task>>("/api/tasks", filters as Record<string, string | string[] | number | boolean | undefined>),
 
   get: (taskId: string) =>
-    apiClient.get<Task>(`/api/tasks/${taskId}`),
+    apiClient.get<{ data: Task }>(`/api/tasks/${taskId}`).then((res) => res.data),
 
-  create: (input: CreateTaskInput) =>
-    apiClient.post<Task>("/api/tasks", input),
+  create: (input: CreateTaskInput) => {
+    const { project_id, ...taskFields } = input;
+    return apiClient
+      .post<{ data: Task[] }>("/api/tasks", { project_id, tasks: [taskFields] })
+      .then((res) => res.data[0]);
+  },
 
   update: (taskId: string, input: UpdateTaskInput) =>
-    apiClient.patch<Task>(`/api/tasks/${taskId}`, input),
+    apiClient.patch<{ data: Task }>(`/api/tasks/${taskId}`, input).then((res) => res.data),
 
   updateStatus: (taskId: string, status: TaskStatus) =>
-    apiClient.patch<Task>(`/api/tasks/${taskId}`, { status }),
+    apiClient.patch<{ data: Task }>(`/api/tasks/${taskId}`, { status }).then((res) => res.data),
 
   claim: (taskId: string) =>
-    apiClient.post<Task>(`/api/tasks/${taskId}/claim`),
+    apiClient.post<{ data: Task }>(`/api/tasks/${taskId}/claim`).then((res) => res.data),
 
   delete: (taskId: string) =>
     apiClient.delete<void>(`/api/tasks/${taskId}`),

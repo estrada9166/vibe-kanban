@@ -35,8 +35,6 @@ export function DashboardTopbar() {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const setSidebarOpen = useUIStore((s) => s.setSidebarOpen);
-  const sidebarOpen = useUIStore((s) => s.sidebarOpen);
-
   const breadcrumbs = getBreadcrumbs(pathname);
   const initials = user?.display_name
     ? user.display_name
@@ -59,7 +57,7 @@ export function DashboardTopbar() {
           variant="ghost"
           size="icon"
           className="h-8 w-8 md:hidden"
-          onClick={() => setSidebarOpen(!sidebarOpen)}
+          onClick={() => setSidebarOpen(true)}
         >
           <Menu className="h-4 w-4" />
         </Button>

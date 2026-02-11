@@ -88,4 +88,48 @@ export default async function authRoutes(app: FastifyInstance) {
     const result = await authService.login(input);
     return reply.status(200).send(result);
   });
+
+  app.get("/auth/me", {
+    onRequest: [app.authenticate],
+    schema: {
+      tags: ["auth"],
+      summary: "Get current user info",
+      description: "Returns the authenticated user's profile information.",
+      response: {
+        200: {
+          type: "object",
+          properties: {
+            id: { type: "string", format: "uuid" },
+            username: { type: "string" },
+            display_name: { type: ["string", "null"] },
+            is_agent: { type: "boolean" },
+            agent_id: { type: ["string", "null"] },
+          },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const user = await authService.me(request.user.id);
+    return reply.status(200).send(user);
+  });
+
+  app.post("/auth/token/regenerate", {
+    onRequest: [app.authenticate],
+    schema: {
+      tags: ["auth"],
+      summary: "Regenerate token",
+      description: "Invalidates all existing tokens and returns a new one.",
+      response: {
+        200: {
+          type: "object",
+          properties: {
+            token: { type: "string" },
+          },
+        },
+      },
+    },
+  }, async (request, reply) => {
+    const result = await authService.regenerateToken(request.user.id);
+    return reply.status(200).send(result);
+  });
 }

@@ -9,34 +9,55 @@ import { CopyButton } from "@/components/shared/copy-button";
 import { TokenManager } from "@/components/settings/token-manager";
 import { AccountForm } from "@/components/settings/account-form";
 import { useAuthStore } from "@/lib/stores";
-import { useLogin } from "@/lib/hooks";
+import { useSelectedProject } from "@/lib/hooks";
+import { authApi } from "@/lib/api";
 import { toast } from "sonner";
+import { useState } from "react";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:1234";
 
 export default function SettingsPage() {
   const router = useRouter();
   const logout = useAuthStore((s) => s.logout);
+  const setToken = useAuthStore((s) => s.setToken);
   const user = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
+  const { project } = useSelectedProject();
+  const [isRegenerating, setIsRegenerating] = useState(false);
+
+  const handleRegenerate = async () => {
+    setIsRegenerating(true);
+    try {
+      const { token: newToken } = await authApi.regenerateToken();
+      setToken(newToken);
+      toast.success("Token regenerated. Old tokens are now invalid.");
+    } catch {
+      toast.error("Failed to regenerate token");
+    } finally {
+      setIsRegenerating(false);
+    }
+  };
 
   const handleLogout = () => {
     logout();
     router.push("/");
   };
 
+  const bearerToken = token ?? "<token>";
+  const projectId = project?.id ?? "<project-id>";
+
   const curlExamples = [
     {
       label: "List tasks",
-      command: `curl -s -H "Authorization: Bearer ${token?.slice(0, 20) ?? "<token>"}..." ${API_URL}/tasks?project_id=<project-id>`,
+      command: `curl -s -H "Authorization: Bearer ${bearerToken}" "${API_URL}/api/tasks?project_id=${projectId}"`,
     },
     {
       label: "Create task",
-      command: `curl -s -X POST -H "Authorization: Bearer ${token?.slice(0, 20) ?? "<token>"}..." -H "Content-Type: application/json" -d '{"project_id":"<id>","tasks":[{"title":"My task"}]}' ${API_URL}/tasks`,
+      command: `curl -s -X POST -H "Authorization: Bearer ${bearerToken}" -H "Content-Type: application/json" -d '{"project_id":"${projectId}","tasks":[{"title":"My task"}]}' "${API_URL}/api/tasks"`,
     },
     {
       label: "Agent gallery",
-      command: `curl -s ${API_URL}/agents/gallery`,
+      command: `curl -s "${API_URL}/api/agents/gallery"`,
     },
   ];
 
@@ -51,7 +72,7 @@ export default function SettingsPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <AccountForm />
-        <TokenManager />
+        <TokenManager onRegenerate={handleRegenerate} isRegenerating={isRegenerating} />
       </div>
 
       <Card>
@@ -70,6 +91,36 @@ export default function SettingsPage() {
               <CopyButton text={API_URL} label="Copy" />
             </div>
           </div>
+
+          {token && (
+            <>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                  Bearer Token
+                </label>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 overflow-x-auto rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-xs break-all">
+                    {token}
+                  </code>
+                  <CopyButton text={token} label="Copy" />
+                </div>
+              </div>
+
+              {project && (
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                    Project ID ({project.name})
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-sm">
+                      {project.id}
+                    </code>
+                    <CopyButton text={project.id} label="Copy" />
+                  </div>
+                </div>
+              )}
+            </>
+          )}
 
           <Separator />
 

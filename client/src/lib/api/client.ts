@@ -1,6 +1,6 @@
 import type { ApiError as ApiErrorType } from "@/lib/types";
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:1234";
 
 export class ApiError extends Error {
   status: number;
@@ -30,7 +30,7 @@ async function request<T>(
   method: string,
   path: string,
   body?: unknown,
-  params?: Record<string, string | string[] | number | boolean | undefined>
+  params?: Record<string, string | string[] | number | boolean | undefined>,
 ): Promise<T> {
   const url = new URL(path, BASE_URL);
 
@@ -47,9 +47,11 @@ async function request<T>(
     }
   }
 
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
+  const headers: Record<string, string> = {};
+
+  if (body) {
+    headers["Content-Type"] = "application/json";
+  }
 
   const token = getToken();
   if (token) {
@@ -72,7 +74,7 @@ async function request<T>(
     throw new ApiError(
       data?.message ?? `Request failed with status ${res.status}`,
       res.status,
-      data
+      data,
     );
   }
 
@@ -84,18 +86,16 @@ async function request<T>(
 }
 
 export const apiClient = {
-  get: <T>(path: string, params?: Record<string, string | string[] | number | boolean | undefined>) =>
-    request<T>("GET", path, undefined, params),
+  get: <T>(
+    path: string,
+    params?: Record<string, string | string[] | number | boolean | undefined>,
+  ) => request<T>("GET", path, undefined, params),
 
-  post: <T>(path: string, body?: unknown) =>
-    request<T>("POST", path, body),
+  post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
 
-  put: <T>(path: string, body?: unknown) =>
-    request<T>("PUT", path, body),
+  put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body),
 
-  patch: <T>(path: string, body?: unknown) =>
-    request<T>("PATCH", path, body),
+  patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
 
-  delete: <T>(path: string) =>
-    request<T>("DELETE", path),
+  delete: <T>(path: string) => request<T>("DELETE", path),
 };

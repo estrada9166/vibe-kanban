@@ -12,20 +12,20 @@ export const agentsApi = {
     apiClient.get<PaginatedResponse<Agent>>("/api/agents", filters as Record<string, string | string[] | number | boolean | undefined>),
 
   get: (id: string) =>
-    apiClient.get<Agent>(`/api/agents/${id}`),
+    apiClient.get<{ data: Agent }>(`/api/agents/${id}`).then((res) => res.data),
 
   create: (input: CreateAgentInput) =>
-    apiClient.post<Agent>("/api/agents", input),
+    apiClient.post<{ data: Agent }>("/api/agents", input).then((res) => res.data),
 
   update: (id: string, input: UpdateAgentInput) =>
-    apiClient.patch<Agent>(`/api/agents/${id}`, input),
+    apiClient.patch<{ data: Agent }>(`/api/agents/${id}`, input).then((res) => res.data),
 
   delete: (id: string) =>
     apiClient.delete<void>(`/api/agents/${id}`),
 
   pull: (id: string) =>
-    apiClient.post<Agent>(`/api/agents/${id}/pull`),
+    apiClient.post<{ data: Agent }>(`/api/agents/${id}/pull`).then((res) => res.data),
 
   gallery: () =>
-    apiClient.get<Agent[]>("/api/agents/gallery"),
+    apiClient.get<{ data: Agent[] }>("/api/agents/gallery").then((res) => res.data),
 };

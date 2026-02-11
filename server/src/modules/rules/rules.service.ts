@@ -36,13 +36,13 @@ export class RuleService {
     return rule as unknown as RuleRow;
   }
 
-  async list(filters: ListRulesQuery): Promise<{ data: RuleRow[]; meta: PaginationMeta }> {
+  async list(filters: ListRulesQuery, userId: string): Promise<{ data: RuleRow[]; meta: PaginationMeta }> {
     const { offset, limit, page, perPage } = parsePagination(filters);
 
-    let query = this.db.selectFrom("rules").selectAll();
+    let query = this.db.selectFrom("rules").selectAll().where("user_id", "=", userId);
     let countQuery = this.db.selectFrom("rules").select(
       this.db.fn.countAll().as("count")
-    );
+    ).where("user_id", "=", userId);
 
     if (filters.project_id) {
       query = query.where("project_id", "=", filters.project_id);
@@ -78,11 +78,12 @@ export class RuleService {
     };
   }
 
-  async getById(id: string): Promise<RuleRow> {
+  async getById(id: string, userId: string): Promise<RuleRow> {
     const rule = await this.db
       .selectFrom("rules")
       .selectAll()
       .where("id", "=", id)
+      .where("user_id", "=", userId)
       .executeTakeFirst();
 
     if (!rule) {
@@ -92,7 +93,7 @@ export class RuleService {
   }
 
   async update(id: string, input: UpdateRuleInput, userId: string): Promise<RuleRow> {
-    const rule = await this.getById(id);
+    const rule = await this.getById(id, userId);
 
     if (rule.user_id !== userId) {
       throw AppError.forbidden("You can only update rules you created");
@@ -115,8 +116,21 @@ export class RuleService {
     return updated as unknown as RuleRow;
   }
 
+  async delete(id: string, userId: string): Promise<void> {
+    const rule = await this.getById(id, userId);
+
+    if (rule.user_id !== userId) {
+      throw AppError.forbidden("You can only delete rules you created");
+    }
+
+    await this.db
+      .deleteFrom("rules")
+      .where("id", "=", id)
+      .execute();
+  }
+
   async toggleActive(id: string, userId: string): Promise<RuleRow> {
-    const rule = await this.getById(id);
+    const rule = await this.getById(id, userId);
 
     if (rule.user_id !== userId) {
       throw AppError.forbidden("You can only toggle rules you created");

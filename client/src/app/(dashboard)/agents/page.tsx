@@ -14,8 +14,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { AgentTypeGrid } from "@/components/agents/agent-type-grid";
 import { AgentForm } from "@/components/agents/agent-form";
+import { PromptGenerator } from "@/components/agents/prompt-generator";
 import { useAgentGallery, useCreateAgent, usePullAgent } from "@/lib/hooks";
-import { useAuthStore } from "@/lib/stores";
 import { toast } from "sonner";
 
 const CATEGORIES = [
@@ -30,13 +30,12 @@ const CATEGORIES = [
   { value: "custom", label: "Custom" },
 ];
 
-export default function AgentsGalleryPage() {
+export default function AgentsPage() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("all");
   const [formOpen, setFormOpen] = useState(false);
   const [pullingId, setPullingId] = useState<string>();
 
-  const token = useAuthStore((s) => s.token);
   const { data: agents, isLoading } = useAgentGallery();
   const createAgent = useCreateAgent();
   const pullAgent = usePullAgent();
@@ -72,34 +71,32 @@ export default function AgentsGalleryPage() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Agent Gallery</h1>
-          <p className="mt-1 text-muted-foreground">
-            LLM-optimized role definitions. Create, share, and pull agents for your AI workflows.
+          <h1 className="text-2xl font-semibold tracking-tight">Agents</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Browse agent templates and generate prompts for your AI agents.
           </p>
         </div>
-        {token && (
-          <Button onClick={() => setFormOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Create Agent
-          </Button>
-        )}
+        <Button size="sm" onClick={() => setFormOpen(true)}>
+          <Plus className="mr-1.5 h-3.5 w-3.5" />
+          Create Agent
+        </Button>
       </div>
 
-      <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+      <div className="flex flex-col gap-3 sm:flex-row">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search agents..."
-            className="pl-9"
+            className="h-9 pl-9"
           />
         </div>
         <Select value={category} onValueChange={setCategory}>
-          <SelectTrigger className="w-full sm:w-48">
+          <SelectTrigger className="h-9 w-full sm:w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -112,21 +109,19 @@ export default function AgentsGalleryPage() {
         </Select>
       </div>
 
-      <div className="mt-8">
-        {isLoading ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <Skeleton key={i} className="h-52 rounded-lg" />
-            ))}
-          </div>
-        ) : (
-          <AgentTypeGrid
-            agents={filtered}
-            onPull={token ? handlePull : undefined}
-            pullingId={pullingId}
-          />
-        )}
-      </div>
+      {isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <Skeleton key={i} className="h-52 rounded-lg" />
+          ))}
+        </div>
+      ) : (
+        <AgentTypeGrid
+          agents={filtered}
+          onPull={handlePull}
+          pullingId={pullingId}
+        />
+      )}
 
       <AgentForm
         open={formOpen}

@@ -7,6 +7,6 @@ RUN npm install
 
 COPY . .
 
-EXPOSE 3000
+EXPOSE 1234
 
 CMD ["sh", "-c", "npx tsx src/db/migrate.ts && npx tsx src/db/seed-runner.ts && npx tsx src/server.ts"]

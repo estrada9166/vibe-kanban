@@ -16,6 +16,7 @@ export function useTasks(filters?: TaskFilters) {
   return useQuery({
     queryKey: taskKeys.list(filters),
     queryFn: () => tasksApi.list(filters),
+    enabled: !!filters?.project_id,
     refetchInterval: 30_000,
   });
 }

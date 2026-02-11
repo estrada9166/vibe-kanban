@@ -33,17 +33,25 @@ const INDEX_PLACEHOLDER_RE = /^\{\{(\d+)\}\}$/;
 export class TaskService {
   constructor(private db: Kysely<Database>) {}
 
-  async createTasks(input: CreateTasksInput, user: JwtUser): Promise<TaskRow[]> {
-    // Verify project exists
+  private async verifyProjectOwnership(projectId: string, userId: string): Promise<void> {
     const project = await this.db
       .selectFrom("projects")
-      .selectAll()
-      .where("id", "=", input.project_id)
+      .select(["id", "owner_id"])
+      .where("id", "=", projectId)
+      .where("is_active", "=", true)
       .executeTakeFirst();
 
     if (!project) {
       throw AppError.notFound("Project");
     }
+
+    if (project.owner_id !== userId) {
+      throw AppError.forbidden("You do not have access to this project");
+    }
+  }
+
+  async createTasks(input: CreateTasksInput, user: JwtUser): Promise<TaskRow[]> {
+    await this.verifyProjectOwnership(input.project_id, user.id);
 
     return this.db.transaction().execute(async (trx) => {
       const createdTasks: TaskRow[] = [];
@@ -175,7 +183,9 @@ export class TaskService {
     }
   }
 
-  async list(filters: ListTasksQuery): Promise<{ data: TaskRow[]; meta: PaginationMeta }> {
+  async list(filters: ListTasksQuery, userId: string): Promise<{ data: TaskRow[]; meta: PaginationMeta }> {
+    await this.verifyProjectOwnership(filters.project_id, userId);
+
     const { offset, limit, page, perPage } = parsePagination(filters);
     const sortBy = filters.sort_by || "created_at";
     const sortOrder = filters.sort_order || "desc";
@@ -240,7 +250,7 @@ export class TaskService {
     };
   }
 
-  async getById(id: string): Promise<TaskRow> {
+  async getById(id: string, userId?: string): Promise<TaskRow> {
     const task = await this.db
       .selectFrom("tasks")
       .selectAll()
@@ -249,6 +259,10 @@ export class TaskService {
 
     if (!task) {
       throw AppError.notFound("Task");
+    }
+
+    if (userId) {
+      await this.verifyProjectOwnership(task.project_id, userId);
     }
 
     // Get depends_on with task info
@@ -288,6 +302,8 @@ export class TaskService {
     if (!task) {
       throw AppError.notFound("Task");
     }
+
+    await this.verifyProjectOwnership(task.project_id, user.id);
 
     // If task is claimed, only the claiming agent or the creator can modify
     if (task.agent && task.agent !== user.username && task.created_by !== user.id) {
@@ -329,6 +345,17 @@ export class TaskService {
   }
 
   async claim(id: string, user: JwtUser): Promise<TaskRow> {
+    const taskForProject = await this.db
+      .selectFrom("tasks")
+      .select(["project_id"])
+      .where("id", "=", id)
+      .executeTakeFirst();
+
+    if (!taskForProject) {
+      throw AppError.notFound("Task");
+    }
+    await this.verifyProjectOwnership(taskForProject.project_id, user.id);
+
     // Check all dependencies are DONE
     const blockers = await this.db
       .selectFrom("task_dependencies")
@@ -373,5 +400,37 @@ export class TaskService {
     }
 
     return this.getById(result[0].id);
+  }
+
+  async delete(id: string, user: JwtUser): Promise<void> {
+    const task = await this.db
+      .selectFrom("tasks")
+      .selectAll()
+      .where("id", "=", id)
+      .executeTakeFirst();
+
+    if (!task) {
+      throw AppError.notFound("Task");
+    }
+
+    if (task.created_by !== user.id && task.agent !== user.username) {
+      throw AppError.forbidden("Only the task creator or claiming agent can delete this task");
+    }
+
+    const dependents = await this.db
+      .selectFrom("task_dependencies")
+      .innerJoin("tasks", "tasks.id", "task_dependencies.task_id")
+      .select(["tasks.id", "tasks.title", "tasks.status"])
+      .where("task_dependencies.depends_on_id", "=", id)
+      .where("tasks.status", "!=", "DONE")
+      .execute();
+
+    if (dependents.length > 0) {
+      throw AppError.unprocessable("Cannot delete task that has active dependents", {
+        dependents,
+      });
+    }
+
+    await this.db.deleteFrom("tasks").where("id", "=", id).execute();
   }
 }

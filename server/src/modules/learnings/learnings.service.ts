@@ -35,13 +35,13 @@ export class LearningService {
     return learning as unknown as LearningRow;
   }
 
-  async list(filters: ListLearningsQuery): Promise<{ data: LearningRow[]; meta: PaginationMeta }> {
+  async list(filters: ListLearningsQuery, userId: string): Promise<{ data: LearningRow[]; meta: PaginationMeta }> {
     const { offset, limit, page, perPage } = parsePagination(filters);
 
-    let query = this.db.selectFrom("learnings").selectAll();
+    let query = this.db.selectFrom("learnings").selectAll().where("user_id", "=", userId);
     let countQuery = this.db.selectFrom("learnings").select(
       this.db.fn.countAll().as("count")
-    );
+    ).where("user_id", "=", userId);
 
     // Filter by agent username (look up user_id)
     if (filters.agent) {
@@ -99,11 +99,12 @@ export class LearningService {
     };
   }
 
-  async getById(id: string): Promise<LearningRow> {
+  async getById(id: string, userId: string): Promise<LearningRow> {
     const learning = await this.db
       .selectFrom("learnings")
       .selectAll()
       .where("id", "=", id)
+      .where("user_id", "=", userId)
       .executeTakeFirst();
 
     if (!learning) {

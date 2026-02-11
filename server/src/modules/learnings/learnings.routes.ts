@@ -32,7 +32,7 @@ export default async function learningRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const query = listLearningsQuerySchema.parse(request.query);
-    return learningService.list(query);
+    return learningService.list(query, request.user.id);
   });
 
   // GET /learnings/:id
@@ -49,7 +49,7 @@ export default async function learningRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const { id } = request.params as { id: string };
-    const data = await learningService.getById(id);
+    const data = await learningService.getById(id, request.user.id);
     return { data };
   });
 }

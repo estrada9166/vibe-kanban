@@ -11,12 +11,14 @@ import {
 export default async function agentRoutes(app: FastifyInstance) {
   const agentService = new AgentService(app.db);
 
-  // GET /agents/gallery — PUBLIC (must be before /:id)
+  // GET /agents/gallery — AUTH REQUIRED (must be before /:id)
   app.get("/agents/gallery", {
+    onRequest: [app.authenticate],
     schema: {
       tags: ["agents"],
       summary: "Browse public agent templates",
       description: "Returns all public agents ordered by popularity (usage_count).",
+      security: [{ bearerAuth: [] }],
     },
   }, async () => {
     const data = await agentService.gallery();
@@ -34,7 +36,7 @@ export default async function agentRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const query = listAgentsQuerySchema.parse(request.query);
-    const result = await agentService.list(query);
+    const result = await agentService.list(query, request.user.id);
     return result;
   });
 
@@ -128,7 +130,7 @@ export default async function agentRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const { id } = request.params as { id: string };
-    const data = await agentService.pull(id);
+    const data = await agentService.pull(id, request.user.id);
     return { data };
   });
 }

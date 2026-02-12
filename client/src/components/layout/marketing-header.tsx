@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { marketingNav, siteConfig } from "@/config/site";
@@ -9,14 +9,9 @@ import { useAuthStore } from "@/lib/stores";
 
 export function MarketingHeader() {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const token = useAuthStore((s) => s.token);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const isLoggedIn = mounted && !!token;
+  const hasHydrated = useAuthStore((s) => s.hydrated);
+  const isLoggedIn = hasHydrated && !!token;
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background/80 backdrop-blur-sm">

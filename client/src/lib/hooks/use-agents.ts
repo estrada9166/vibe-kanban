@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { CreateAgentInput, UpdateAgentInput, AgentFilters } from "@/lib/types";
+import type { CreateAgentInput, UpdateAgentInput, AgentFilters, SpawnAgentInput } from "@/lib/types";
 import { agentsApi } from "@/lib/api";
 
 export const agentKeys = {
@@ -75,5 +75,12 @@ export function useDeleteAgent() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: agentKeys.lists() });
     },
+  });
+}
+
+export function useSpawnAgent() {
+  return useMutation({
+    mutationFn: ({ id, input }: { id: string; input: SpawnAgentInput }) =>
+      agentsApi.spawn(id, input),
   });
 }

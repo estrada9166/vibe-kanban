@@ -2,7 +2,7 @@ import { type Kysely, sql } from "kysely";
 import type { Database } from "../../db/types.js";
 import { AppError } from "../../shared/errors.js";
 import { parsePagination, buildPaginationMeta, type PaginationMeta } from "../../shared/pagination.js";
-import type { CreateAgentInput, UpdateAgentInput, ListAgentsQuery } from "./agents.schema.js";
+import type { CreateAgentInput, UpdateAgentInput, ListAgentsQuery, SpawnAgentInput } from "./agents.schema.js";
 
 export interface AgentRow {
   id: string;
@@ -21,8 +21,57 @@ export interface AgentRow {
   updated_at: string;
 }
 
+export interface SpawnedAgentRuntime {
+  agent_id: string;
+  agent_name: string;
+  agent_display_name: string;
+  agent_identity: string;
+  role: string | null;
+  project_id: string;
+  system_prompt: string;
+  startup: {
+    demand_endpoint: string;
+    claim_next: {
+      method: "POST";
+      path: string;
+      body: {
+        project_id: string;
+        role?: string;
+        agent_identity: string;
+      };
+    };
+    ready_tasks_endpoint: string;
+  };
+}
+
 export class AgentService {
   constructor(private db: Kysely<Database>) {}
+
+  private async verifyProjectOwnership(projectId: string, userId: string): Promise<void> {
+    const project = await this.db
+      .selectFrom("projects")
+      .select(["id", "owner_id"])
+      .where("id", "=", projectId)
+      .where("is_active", "=", true)
+      .executeTakeFirst();
+
+    if (!project) {
+      throw AppError.notFound("Project");
+    }
+
+    if (project.owner_id !== userId) {
+      throw AppError.forbidden("You do not have access to this project");
+    }
+  }
+
+  private normalizeIdentity(value: string): string {
+    return value
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .replace(/-{2,}/g, "-");
+  }
 
   async create(input: CreateAgentInput, userId: string): Promise<AgentRow> {
     const existing = await this.db
@@ -99,7 +148,7 @@ export class AgentService {
     };
   }
 
-  async getById(id: string): Promise<AgentRow> {
+  async getById(id: string, userId?: string): Promise<AgentRow> {
     const agent = await this.db
       .selectFrom("agents")
       .selectAll()
@@ -109,14 +158,20 @@ export class AgentService {
     if (!agent) {
       throw AppError.notFound("Agent");
     }
+
+    // Only public agents or owner-visible private agents can be read.
+    if (!agent.is_public && agent.created_by !== userId) {
+      throw AppError.notFound("Agent");
+    }
+
     return agent as unknown as AgentRow;
   }
 
   async update(id: string, input: UpdateAgentInput, userId: string): Promise<AgentRow> {
-    const agent = await this.getById(id);
+    const agent = await this.getById(id, userId);
 
-    // Only the creator can update (seed agents have created_by=null, allow those for anyone)
-    if (agent.created_by && agent.created_by !== userId) {
+    // Only the creator can update.
+    if (agent.created_by !== userId) {
       throw AppError.forbidden("You can only update agents you created");
     }
 
@@ -143,9 +198,9 @@ export class AgentService {
   }
 
   async delete(id: string, userId: string): Promise<void> {
-    const agent = await this.getById(id);
+    const agent = await this.getById(id, userId);
 
-    if (agent.created_by && agent.created_by !== userId) {
+    if (agent.created_by !== userId) {
       throw AppError.forbidden("You can only delete agents you created");
     }
 
@@ -153,7 +208,11 @@ export class AgentService {
   }
 
   async pull(id: string, userId: string): Promise<AgentRow> {
-    const source = await this.getById(id);
+    const source = await this.getById(id, userId);
+
+    if (!source.is_public && source.created_by !== userId) {
+      throw AppError.forbidden("You can only pull public agents or your own agents");
+    }
 
     // Check if user already has an agent with this name
     const existing = await this.db
@@ -204,5 +263,67 @@ export class AgentService {
       .execute();
 
     return data as unknown as AgentRow[];
+  }
+
+  async spawnRuntime(id: string, input: SpawnAgentInput, userId: string): Promise<SpawnedAgentRuntime> {
+    await this.verifyProjectOwnership(input.project_id, userId);
+
+    const source = await this.getById(id, userId);
+    const role = input.role_override || source.default_role;
+
+    const baseIdentity = this.normalizeIdentity(
+      input.instance_name || `${source.name}-${Math.random().toString(36).slice(2, 6)}`
+    );
+    if (!baseIdentity) {
+      throw AppError.badRequest("Could not generate a valid agent identity", {
+        field: "instance_name",
+      });
+    }
+
+    let agentIdentity = baseIdentity;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const existing = await this.db
+        .selectFrom("tasks")
+        .select(["id"])
+        .where("project_id", "=", input.project_id)
+        .where("agent", "=", agentIdentity)
+        .where("status", "in", ["READY", "IN_PROGRESS", "REVIEW"])
+        .executeTakeFirst();
+
+      if (!existing) break;
+      agentIdentity = `${baseIdentity}-${Math.random().toString(36).slice(2, 5)}`;
+    }
+
+    await this.db
+      .updateTable("agents")
+      .set({ usage_count: sql`usage_count + 1` })
+      .where("id", "=", source.id)
+      .execute();
+
+    const roleQuery = role ? `&role=${encodeURIComponent(role)}` : "";
+
+    return {
+      agent_id: source.id,
+      agent_name: source.name,
+      agent_display_name: source.display_name,
+      agent_identity: agentIdentity,
+      role,
+      project_id: input.project_id,
+      system_prompt: source.system_prompt,
+      startup: {
+        demand_endpoint: `/api/tasks/agent-demand?project_id=${input.project_id}`,
+        claim_next: {
+          method: "POST",
+          path: "/api/tasks/claim-next",
+          body: {
+            project_id: input.project_id,
+            ...(role ? { role } : {}),
+            agent_identity: agentIdentity,
+          },
+        },
+        ready_tasks_endpoint:
+          `/api/tasks?project_id=${input.project_id}&status=READY&view=agent&format=matrix${roleQuery}`,
+      },
+    };
   }
 }

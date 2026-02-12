@@ -10,6 +10,7 @@
     "migrate": "tsx src/db/migrate.ts",
     "migrate:rollback": "tsx src/db/migrate.ts --rollback",
     "seed": "tsx src/db/seed-runner.ts",
+    "seed:reset-demo": "SEED_RESET_DEMO=true tsx src/db/seed-runner.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

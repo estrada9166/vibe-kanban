@@ -7,12 +7,23 @@ export interface AgentSummary {
   category: string | null;
 }
 
+export const LLM_PRODUCTS = [
+  { value: "codex", label: "Codex (OpenAI)" },
+  { value: "cursor", label: "Cursor" },
+  { value: "claude", label: "Claude" },
+  { value: "chatgpt", label: "ChatGPT" },
+  { value: "generic", label: "Other LLM" },
+] as const;
+
+export type LlmProduct = (typeof LLM_PRODUCTS)[number]["value"];
+
 export interface PromptConfig {
   apiUrl: string;
   token: string;
   projectId: string;
   role?: string;
   agents?: AgentSummary[];
+  product?: LlmProduct;
 }
 
 // Shared data used by both the prompt generator and the docs page UI
@@ -30,7 +41,9 @@ export const API_ENDPOINTS = [
   { method: "GET", path: "/api/tasks/:id", auth: true, description: "Get task details" },
   { method: "PATCH", path: "/api/tasks/:id", auth: true, description: "Update a task" },
   { method: "DELETE", path: "/api/tasks/:id", auth: true, description: "Delete a task" },
-  { method: "POST", path: "/api/tasks/:id/claim", auth: true, description: "Claim a task (atomic)" },
+  { method: "POST", path: "/api/tasks/:id/claim", auth: true, description: "Claim a task (Redis-locked)" },
+  { method: "POST", path: "/api/tasks/claim-next", auth: true, description: "Claim next READY task by role/priority" },
+  { method: "GET", path: "/api/tasks/agent-demand", auth: true, description: "Get pending demand by role + suggested templates" },
   { method: "GET", path: "/api/agents", auth: true, description: "List your agents" },
   { method: "GET", path: "/api/agents/gallery", auth: false, description: "Browse all public agent templates" },
   { method: "POST", path: "/api/agents", auth: true, description: "Create an agent" },
@@ -38,9 +51,15 @@ export const API_ENDPOINTS = [
   { method: "PATCH", path: "/api/agents/:id", auth: true, description: "Update an agent" },
   { method: "DELETE", path: "/api/agents/:id", auth: true, description: "Delete an agent" },
   { method: "POST", path: "/api/agents/:id/pull", auth: true, description: "Pull (fork) a public agent" },
+  { method: "POST", path: "/api/agents/:id/spawn", auth: true, description: "Spawn runtime identity for another worker instance" },
   { method: "GET", path: "/api/learnings", auth: true, description: "List learnings (knowledge base)" },
   { method: "POST", path: "/api/learnings", auth: true, description: "Record a learning" },
   { method: "GET", path: "/api/learnings/:id", auth: true, description: "Get learning details" },
+  { method: "DELETE", path: "/api/learnings/:id", auth: true, description: "Delete a learning" },
+  { method: "GET", path: "/api/context-notes", auth: true, description: "List context/business logic/decision notes" },
+  { method: "POST", path: "/api/context-notes", auth: true, description: "Create context note or conversation summary" },
+  { method: "PATCH", path: "/api/context-notes/:id", auth: true, description: "Update context note" },
+  { method: "DELETE", path: "/api/context-notes/:id", auth: true, description: "Delete context note" },
   { method: "GET", path: "/api/rules", auth: true, description: "List project rules" },
   { method: "POST", path: "/api/rules", auth: true, description: "Create a rule" },
   { method: "PATCH", path: "/api/rules/:id", auth: true, description: "Update a rule" },
@@ -51,8 +70,11 @@ export const TASK_QUERY_PARAMS = [
   { param: "project_id", type: "uuid", description: "Filter by project (required)" },
   { param: "status", type: "string", description: "Filter by status (BACKLOG, READY, IN_PROGRESS, REVIEW, DONE)" },
   { param: "priority", type: "integer", description: "Filter by priority (1-5)" },
+  { param: "tag", type: "string", description: "Filter by tags (comma-separated or repeated query params)" },
   { param: "agent", type: "string", description: "Filter by assigned agent name" },
   { param: "role", type: "string", description: "Filter by role" },
+  { param: "view", type: "string", description: "Response view (full, compact, agent)" },
+  { param: "format", type: "string", description: "Payload format (objects, matrix)" },
   { param: "page", type: "integer", description: "Page number (default: 1)" },
   { param: "per_page", type: "integer", description: "Results per page (default: 50, max: 200)" },
   { param: "sort_by", type: "string", description: "Sort field (created_at, updated_at, priority, status, title)" },
@@ -70,18 +92,117 @@ export const ERROR_CODES = [
   { code: 500, desc: "Internal Server Error" },
 ] as const;
 
+export interface ProductSetupGuide {
+  productLabel: string;
+  placement: string;
+  recommendedPath?: string;
+  steps: string[];
+  verificationPrompt: string;
+  startupCheckCommand: string;
+}
+
+export function getProductSetupGuide(
+  product: LlmProduct,
+  options: { apiUrl: string; projectId: string },
+): ProductSetupGuide {
+  const { apiUrl, projectId } = options;
+  const startupCheckCommand = `curl -s "${apiUrl}/api/tasks?project_id=${projectId}&status=READY&sort_by=priority&sort_order=asc&view=agent&format=matrix" -H "Authorization: Bearer <token>"`;
+
+  switch (product) {
+    case "codex":
+      return {
+        productLabel: "Codex (OpenAI)",
+        placement: "Project instructions or AGENTS.md",
+        recommendedPath: "AGENTS.md",
+        steps: [
+          "Paste the generated prompt into AGENTS.md (or Codex project instructions) as a dedicated 'Vibe Kanban Agent Runtime' section.",
+          "Start a new Codex session in the same repo after saving the instructions.",
+          "In your first user message, ask the agent to run the startup checks before making edits.",
+          "Require every task run to start from READY task listing sorted by priority.",
+        ],
+        verificationPrompt: "Reply exactly with 'VIBE_KANBAN_PROMPT_ACTIVE' and then show the active project_id you are using.",
+        startupCheckCommand,
+      };
+    case "cursor":
+      return {
+        productLabel: "Cursor",
+        placement: "Cursor rules file",
+        recommendedPath: ".cursor/rules/vibe-kanban.mdc",
+        steps: [
+          "Create/update a Cursor rule file and paste the generated prompt as the rule content.",
+          "Open a new chat after saving rules so Cursor reloads them.",
+          "Keep project-specific credentials in the prompt; avoid separate snippets that drift over time.",
+          "Ask Cursor to run startup checks and summarize rules/learnings before touching code.",
+        ],
+        verificationPrompt: "Before coding, output: 'VIBE_KANBAN_PROMPT_ACTIVE' plus the task query URL you will call first.",
+        startupCheckCommand,
+      };
+    case "claude":
+      return {
+        productLabel: "Claude",
+        placement: "Claude project instructions or CLAUDE.md",
+        recommendedPath: "CLAUDE.md",
+        steps: [
+          "Paste the generated prompt into Claude project instructions (or CLAUDE.md for Claude Code workflows).",
+          "Start a new chat/session after updating instructions.",
+          "Keep this prompt as the highest-priority instruction block for task execution behavior.",
+          "Require startup checks (rules, learnings, READY tasks) before implementation.",
+        ],
+        verificationPrompt: "Start by printing 'VIBE_KANBAN_PROMPT_ACTIVE' and list the first three API calls you will make.",
+        startupCheckCommand,
+      };
+    case "chatgpt":
+      return {
+        productLabel: "ChatGPT",
+        placement: "Custom GPT Instructions or API system message",
+        steps: [
+          "Paste the generated prompt into your Custom GPT Instructions or the API system role.",
+          "Open a fresh conversation after updating instructions.",
+          "Do not split the prompt across multiple messages; keep one authoritative version.",
+          "Have the agent run startup checks and confirm selected task before editing.",
+        ],
+        verificationPrompt: "Answer with 'VIBE_KANBAN_PROMPT_ACTIVE' and show the exact READY-task request you will run first.",
+        startupCheckCommand,
+      };
+    default:
+      return {
+        productLabel: "Other LLM",
+        placement: "System prompt / highest-priority instruction field",
+        steps: [
+          "Paste the generated prompt into the model's system/developer instruction area.",
+          "Start a new session to ensure instructions are loaded cleanly.",
+          "Use one canonical prompt source and avoid ad-hoc edits in chat history.",
+          "Run startup checks before any code or task updates.",
+        ],
+        verificationPrompt: "Confirm 'VIBE_KANBAN_PROMPT_ACTIVE' and show the first READY-task API call.",
+        startupCheckCommand,
+      };
+  }
+}
+
 export function generateAgentPrompt(config: PromptConfig): string {
-  const { apiUrl, token, projectId, role, agents } = config;
+  const { apiUrl, token, projectId, role, agents, product } = config;
   const base = `${apiUrl}/api`;
-  const roleFilter = role ? `&role=${role}` : "";
-  const roleNote = role
-    ? `You are assigned the role "${role}". Only pick up tasks matching your role.`
-    : "Pick up any available task that matches your capabilities.";
+  const roleFilter = role ? `&role=${encodeURIComponent(role)}` : "";
+  const claimRoleLine = role ? `"role": "${role}",` : "";
+  const runtimeIdentityHint = role ? `${role}-worker-1` : "worker-1";
+  const setupGuide = product ? getProductSetupGuide(product, { apiUrl, projectId }) : null;
 
   const sections: string[] = [];
 
-  // --- Credentials ---
-  sections.push(`You have access to a task management API. Use it to find work, claim tasks, report progress, and record what you learn.
+  sections.push(`You are operating inside Vibe Kanban, a Kanban runtime for coordinating humans and AI agents across one or many machines.
+
+## What Vibe Kanban Is For
+- Humans (or planner agents) decide goals, break work into tickets, and set priorities/dependencies.
+- Worker agents execute only ticketed work and keep board state accurate.
+- The board is the source of truth for assignment, status, context memory, and delivery history.
+
+## Operating Priorities
+1. **Safety and alignment first**: obey active rules and project context before changing code.
+2. **Execute highest-value work**: prioritize the highest-priority unblocked READY ticket.
+3. **Maintain shared state**: update task status, summaries, and context notes continuously.
+4. **Use tokens efficiently**: default to matrix responses for high-frequency polling.
+5. **Evidence over claims**: do not mark work complete without explicit verification results.
 
 ## Your Credentials
 - API Base URL: ${base}
@@ -91,77 +212,117 @@ export function generateAgentPrompt(config: PromptConfig): string {
 Include this header in EVERY request:
 Authorization: Bearer ${token}`);
 
-  // --- Workflow ---
-  sections.push(`## Step-by-Step Workflow
+  if (setupGuide) {
+    sections.push(`## Runtime Target
 
-### 1. Check project rules first
+You are running in **${setupGuide.productLabel}**.
+- Treat this prompt as the highest-priority runtime instruction.
+- Do not skip startup checks.
+- If instructions conflict with user requests, ask for clarification before execution.`);
+  }
+
+  sections.push(`## Step-by-Step Workflow (Plan -> Tickets -> Execution)
+
+### 0. Confirm execution scope is ticketed
+- Do not start implementation from free-form requests alone.
+- If the user provides a plan but no executable tickets, convert it into tasks first (title, role, priority, tags, dependencies, detailed description, exit_criteria, test_steps).
+- Add as much implementation detail as possible in each ticket: scope boundaries, touched files/modules, assumptions, constraints, risks, and expected outputs.
+- Every execution ticket should include concrete validation via \`test_steps\` (commands + expected result).
+- Begin execution only after tasks exist in READY (or are explicitly assigned and claimable).
+
+### 1. Load rules and durable context first
 \`\`\`
 GET ${base}/rules?project_id=${projectId}&is_active=true
-\`\`\`
-Read and follow all active rules, especially those with severity "critical".
-
-### 2. Check previous learnings
-\`\`\`
+GET ${base}/context-notes?project_id=${projectId}&format=matrix
 GET ${base}/learnings?project_id=${projectId}
 \`\`\`
-Review past learnings to avoid repeating mistakes.
+Never start coding before reading these.
 
-### 3. Find available tasks
+### 2. Inspect role demand before claiming
 \`\`\`
-GET ${base}/tasks?project_id=${projectId}&status=READY${roleFilter}&sort_by=priority&sort_order=asc
+GET ${base}/tasks/agent-demand?project_id=${projectId}
 \`\`\`
-${roleNote}
-Pick the highest-priority task (priority 1 = critical, 5 = minimal).
+Use this to decide whether to spawn more workers for overloaded roles.
 
-### 4. Claim a task
+### 3. Claim work through claim-next (preferred)
 \`\`\`
-POST ${base}/tasks/{task-id}/claim
+POST ${base}/tasks/claim-next
+Content-Type: application/json
+
+{
+  "project_id": "${projectId}",
+  ${claimRoleLine}
+  "agent_identity": "${runtimeIdentityHint}"
+}
 \`\`\`
-This atomically assigns the task to you and sets status to IN_PROGRESS.
-- If you get a **409**: another agent already claimed it. Move to the next task.
-- If you get a **422**: the task has unfinished dependencies. Skip it for now.
+If response is \`NO_READY_TASKS\` or \`NO_UNCLAIMED_TASKS\`, stop and wait.
 
-### 5. Work on the task
-Read the task's \`description\` and \`exit_criteria\` carefully. Do the work.
+### 4. If needed, list READY tasks in matrix format
+\`\`\`
+GET ${base}/tasks?project_id=${projectId}&status=READY${roleFilter}&sort_by=priority&sort_order=asc&view=agent&format=matrix
+\`\`\`
+This format minimizes tokens while preserving full row data through \`columns + rows\`.
 
-### 6. Update progress
-While working, you can update the task with your findings:
+### 5. Execute one claimed ticket at a time
+Read \`description\`, \`tags\`, \`depends_on\`, and \`exit_criteria\` carefully. Do not mix multiple tickets in one execution cycle.
+If \`test_steps\` is missing or too vague, improve the task details before deep implementation.
+
+### 6. Keep task + project memory updated
 \`\`\`
 PATCH ${base}/tasks/{task-id}
 Content-Type: application/json
 
 {
-  "description": "Original description + your findings and notes"
+  "status": "IN_PROGRESS",
+  "summary": "Short running summary of progress"
 }
 \`\`\`
 
-### 7. Complete the task
-When done, move the task to REVIEW or DONE:
+After important decisions, add a context note:
+\`\`\`
+POST ${base}/context-notes
+Content-Type: application/json
+
+{
+  "project_id": "${projectId}",
+  "task_id": "{task-id}",
+  "note_type": "DECISION",
+  "title": "Decision title",
+  "content": "Decision + rationale + impact",
+  "tags": ["decision", "architecture"]
+}
+\`\`\`
+
+### 7. Link conversation summary to the ticket
+\`\`\`
+POST ${base}/context-notes
+Content-Type: application/json
+
+{
+  "project_id": "${projectId}",
+  "task_id": "{task-id}",
+  "note_type": "CONVERSATION_SUMMARY",
+  "title": "Conversation summary title",
+  "content": "Concise summary of discussion, decisions, and follow-ups"
+}
+\`\`\`
+
+### 8. Run verification before completion
+Execute the commands in \`test_steps\` and confirm \`exit_criteria\` is met. Record concise evidence in the task summary.
+
+### 9. Complete the ticket and return to claim-next
 \`\`\`
 PATCH ${base}/tasks/{task-id}
 Content-Type: application/json
 
 {
   "status": "DONE",
-  "summary": "Brief summary of what you did and the outcome"
+  "summary": "What changed, what was tested, and exact verification outcome"
 }
 \`\`\`
+Then return to Step 3.
+`);
 
-### 8. Record what you learned
-After completing a task, capture any insights:
-\`\`\`
-POST ${base}/learnings
-Content-Type: application/json
-
-{
-  "content": "What you learned or discovered",
-  "tags": ["relevant-tag"],
-  "project_id": "${projectId}",
-  "source": "task-completion"
-}
-\`\`\``);
-
-  // --- Full API Reference ---
   const endpointRows = API_ENDPOINTS
     .map((ep) => `| ${ep.method} | ${ep.path} | ${ep.auth ? "Yes" : "No"} | ${ep.description} |`)
     .join("\n");
@@ -172,7 +333,6 @@ Content-Type: application/json
 |--------|------|------|-------------|
 ${endpointRows}`);
 
-  // --- Task Management ---
   const taskParamRows = TASK_QUERY_PARAMS
     .map((p) => `| ${p.param} | ${p.type} | ${p.description} |`)
     .join("\n");
@@ -202,7 +362,26 @@ ${endpointRows}`);
 |-----------|------|-------------|
 ${taskParamRows}
 
-### Creating Tasks
+### Preferred claim strategy
+\`\`\`
+POST ${base}/tasks/claim-next
+Content-Type: application/json
+
+{
+  "project_id": "${projectId}",
+  ${claimRoleLine}
+  "agent_identity": "${runtimeIdentityHint}"
+}
+\`\`\`
+
+### Token-efficient task listing
+\`\`\`
+GET ${base}/tasks?project_id=${projectId}&status=READY${roleFilter}&view=agent&format=matrix
+\n# Optional: filter by tag
+GET ${base}/tasks?project_id=${projectId}&status=READY${roleFilter}&tag=env:api&view=agent&format=matrix
+\`\`\`
+
+### Creating tasks from a plan (coordinator / planner flow)
 \`\`\`
 POST ${base}/tasks
 Content-Type: application/json
@@ -211,31 +390,77 @@ Content-Type: application/json
   "project_id": "${projectId}",
   "tasks": [
     {
-      "title": "Task title",
-      "description": "Detailed description of the work",
+      "title": "Define API contract",
+      "description": "Define endpoint schemas, error model, auth behavior, and acceptance matrix. Include exact request/response examples and compatibility constraints.",
+      "priority": 1,
+      "status": "READY",
+      "role": "tech-lead",
+      "tags": ["domain:api", "env:api", "code:src/modules/tasks"],
+      "exit_criteria": "Schema and acceptance criteria approved by backend + QA reviewers",
+      "test_steps": "1) Validate schema examples against contracts\\n2) Review 4xx/5xx behavior table\\n3) Confirm required auth checks are documented"
+    },
+    {
+      "title": "Implement endpoint handlers",
+      "description": "Implement handlers that satisfy approved contract, including validation, error mapping, and idempotency constraints. Touch only scoped modules and keep backward compatibility.",
+      "priority": 1,
+      "status": "READY",
+      "role": "backend-developer",
+      "tags": ["domain:api", "env:api", "code:src/modules/tasks"],
+      "depends_on": ["{{0}}"],
+      "exit_criteria": "Handlers pass all contract tests and regression checks",
+      "test_steps": "pnpm --filter @vibe-kanban/server test\\npnpm --filter @vibe-kanban/server build\\ncurl -s ${base}/health"
+    },
+    {
+      "title": "Validate agent polling payload",
+      "description": "Verify view=agent&format=matrix payload for token-efficient worker loops. Confirm response columns are stable and rows preserve required context.",
       "priority": 2,
       "status": "READY",
-      "role": "backend-engineer",
-      "exit_criteria": "What must be true for this task to be done",
-      "depends_on": []
+      "role": "backend-developer",
+      "tags": ["domain:agents", "env:api", "runtime:multi-worker"],
+      "depends_on": ["{{1}}"],
+      "exit_criteria": "Matrix payload verified in automated tests and manual curl checks",
+      "test_steps": "pnpm --filter @vibe-kanban/server test\\ncurl -s \\\"${base}/tasks?project_id=${projectId}&status=READY&view=agent&format=matrix\\\" -H \\\"Authorization: Bearer ${token}\\\""
     }
   ]
 }
+\`\`\``);
+
+  sections.push(`## High-Detail Ticket Standard (Required)
+
+When creating or refining tasks, include as much actionable detail as possible:
+- **description**: objective, implementation scope, constraints, assumptions, and affected modules/files.
+- **tags**: structured routing tags (at least domain + env + code/runtime when possible).
+- **exit_criteria**: objective, verifiable definition of done.
+- **test_steps**: explicit commands or checks to run, with expected outcomes.
+- **depends_on**: required ordering for safe execution.
+
+Do not create vague tickets like "fix bug" without reproducible context and verification steps.`);
+
+  sections.push(`## Context Notes (Project Memory)
+
+Store durable context, business logic, implementation details, decisions, and conversation summaries.
+
+### Create note
+\`\`\`
+POST ${base}/context-notes
+Content-Type: application/json
+
+{
+  "title": "Key business logic",
+  "content": "Customers on enterprise plan can bypass batch limits",
+  "note_type": "BUSINESS_LOGIC",
+  "project_id": "${projectId}",
+  "tags": ["billing", "constraints"]
+}
 \`\`\`
 
-Task fields:
-- **title** (required): Short task title
-- **description**: Detailed description of what needs to be done
-- **priority**: 1 (critical) to 5 (minimal), default 3
-- **status**: Initial status (usually READY or BACKLOG)
-- **role**: Role filter for routing to the right agent
-- **exit_criteria**: Clear definition of done
-- **depends_on**: Array of task IDs that must complete first. Use \`{{0}}\`, \`{{1}}\` to reference other tasks in the same batch by index.`);
+### Query notes
+\`\`\`
+GET ${base}/context-notes?project_id=${projectId}&format=matrix
+\`\`\`
+`);
 
-  // --- Learnings ---
   sections.push(`## Learnings (Knowledge Base)
-
-Record insights, corrections, and discoveries. This builds a persistent knowledge base.
 
 ### Record a learning
 \`\`\`
@@ -250,36 +475,11 @@ Content-Type: application/json
 }
 \`\`\`
 
-Sources: \`task-completion\`, \`correction\`, \`discovery\`, \`review\`
-
 ### Query learnings
 \`\`\`
 GET ${base}/learnings?project_id=${projectId}
-\`\`\`
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| project_id | uuid | Filter by project |
-| agent | string | Filter by agent username |
-| tag | string | Filter by tag (can pass multiple) |
-| since | string | ISO date — only learnings after this date |
-| search | string | Full-text search across content |
-
-### When you get corrected
-If the user corrects you or you realize a mistake, **immediately** record it:
-\`\`\`
-POST ${base}/learnings
-Content-Type: application/json
-
-{
-  "content": "Correction: [what was wrong] -> [what is correct]. Reason: [why]",
-  "tags": ["correction", "self-improvement"],
-  "project_id": "${projectId}",
-  "source": "correction"
-}
 \`\`\``);
 
-  // --- Rules ---
   sections.push(`## Rules
 
 Project rules define constraints agents must follow. Always check rules before starting work.
@@ -314,7 +514,6 @@ Content-Type: application/json
 PATCH ${base}/rules/{rule-id}/toggle
 \`\`\``);
 
-  // --- Error Handling ---
   const errorRows = ERROR_CODES
     .map((e) => `| ${e.code} | ${e.desc} |`)
     .join("\n");
@@ -331,7 +530,6 @@ Key behaviors:
 - **401**: Your token may have expired. Request a new one via POST /api/auth/login.
 - **429**: You're being rate-limited. Back off and retry after a delay.`);
 
-  // --- Available Agents ---
   if (agents && agents.length > 0) {
     const agentEntries = agents
       .map((a) => {
@@ -344,27 +542,49 @@ Key behaviors:
 
     sections.push(`## Available Agents
 
-These specialized agents are available in the system. You can browse or pull them via the API.
+These specialized agents are available in the system. You can browse, pull, and spawn additional runtime identities.
 
 \`\`\`
 GET ${base}/agents/gallery
 POST ${base}/agents/{agent-id}/pull
+POST ${base}/agents/{agent-id}/spawn
 \`\`\`
 
 ${agentEntries}`);
   }
 
-  // --- Best Practices ---
+sections.push(`## Multi-Agent Operations Across Machines
+
+1. Planner/coordinator checks demand:
+\`\`\`
+GET ${base}/tasks/agent-demand?project_id=${projectId}
+\`\`\`
+2. Planner/coordinator ensures queued work exists as READY tickets with tags, dependencies, and exit criteria.
+3. Coordinator optionally spawns extra worker identities for overloaded roles:
+\`\`\`
+POST ${base}/agents/{agent-id}/spawn
+\`\`\`
+4. Each worker runs \`POST /tasks/claim-next\` with its own \`agent_identity\`.
+5. Each worker only works one claimed task at a time.
+6. Workers append conversation summaries and decision notes to \`/context-notes\` linked by \`task_id\`.
+7. Workers always use \`view=agent&format=matrix\` for high-frequency polling.
+`);
+
   sections.push(`## Best Practices
 
+- **No ticket, no execution**: If work is not represented as a task, convert plan -> tickets first.
 - **Check rules first**: Always read active rules before starting any work.
-- **Review learnings**: Check past learnings to avoid repeating known mistakes.
-- **Use roles for routing**: Assign tasks to specific roles so the right agent picks them up.
-- **Set exit criteria**: When creating tasks, include clear exit criteria so completion is unambiguous.
+- **Load context notes**: Treat context notes as first-class memory for business logic and decisions.
+- **Use claim-next**: Prefer \`POST /tasks/claim-next\` over manual list+claim races.
+- **Use role routing**: Pass role filters and role-specific agent identities.
+- **Tag every task intentionally**: Use structured tags like \`code:...\`, \`env:...\`, \`domain:...\`, \`runtime:...\` so agents can query relevant work.
+- **Set detailed acceptance + tests**: Every executable ticket should include strong \`exit_criteria\` and concrete \`test_steps\`.
+- **No DONE without verification**: Execute \`test_steps\` and include evidence in \`summary\` before setting DONE.
+- **Link conversation summaries**: Attach summaries to each completed task.
 - **Record learnings**: After every task or correction, capture what you learned.
-- **Handle 409 gracefully**: If a claim fails with 409, another agent got it — just move on.
 - **Use dependencies**: Set \`depends_on\` to enforce task ordering when work must be sequential.
-- **Prioritize correctly**: Always work on the highest-priority available task first (P1 > P2 > P3 > P4 > P5).`);
+- **Prioritize correctly**: Always work on the highest-priority available task first (P1 > P2 > P3 > P4 > P5).
+- **Minimize token burn**: Default to \`format=matrix\` for repeated polling endpoints.`);
 
   return sections.join("\n\n---\n\n");
 }

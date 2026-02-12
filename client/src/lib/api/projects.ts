@@ -1,4 +1,5 @@
 import { apiClient } from "./client";
+import type { PaginationMeta } from "@/lib/types";
 
 export interface Project {
   id: string;
@@ -27,7 +28,7 @@ export interface UpdateProjectInput {
 
 export const projectsApi = {
   list: () =>
-    apiClient.get<{ data: Project[] }>("/api/projects"),
+    apiClient.get<{ data: Project[]; meta: PaginationMeta }>("/api/projects"),
 
   get: (projectId: string) =>
     apiClient.get<{ data: Project }>(`/api/projects/${projectId}`)

@@ -23,6 +23,16 @@ import { TASK_STATUSES, PRIORITIES } from "@/lib/utils/constants";
 import type { TaskStatus } from "@/lib/types";
 import { toast } from "sonner";
 
+const ROLE_PRESETS = [
+  "backend-developer",
+  "frontend-developer",
+  "tech-lead",
+  "designer",
+  "qa-engineer",
+  "security-reviewer",
+  "platform-engineer",
+];
+
 interface TaskFormProps {
   projectId: string;
   open: boolean;
@@ -34,13 +44,25 @@ export function TaskForm({ projectId, open, onOpenChange }: TaskFormProps) {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [status, setStatus] = useState<TaskStatus>("BACKLOG");
+  const [status, setStatus] = useState<TaskStatus>("READY");
   const [priority, setPriority] = useState("3");
   const [role, setRole] = useState("");
+  const [tags, setTags] = useState("");
   const [exitCriteria, setExitCriteria] = useState("");
+  const [testSteps, setTestSteps] = useState("");
+  const [dependsOn, setDependsOn] = useState("");
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+
+    const dependencies = dependsOn
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const parsedTags = tags
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
 
     createTask.mutate(
       {
@@ -50,7 +72,10 @@ export function TaskForm({ projectId, open, onOpenChange }: TaskFormProps) {
         status,
         priority: Number(priority),
         role: role || undefined,
+        tags: parsedTags.length > 0 ? parsedTags : undefined,
         exit_criteria: exitCriteria || undefined,
+        test_steps: testSteps || undefined,
+        depends_on: dependencies.length > 0 ? dependencies : undefined,
       },
       {
         onSuccess: () => {
@@ -66,10 +91,13 @@ export function TaskForm({ projectId, open, onOpenChange }: TaskFormProps) {
   const resetForm = () => {
     setTitle("");
     setDescription("");
-    setStatus("BACKLOG");
+    setStatus("READY");
     setPriority("3");
     setRole("");
+    setTags("");
     setExitCriteria("");
+    setTestSteps("");
+    setDependsOn("");
   };
 
   return (
@@ -142,6 +170,31 @@ export function TaskForm({ projectId, open, onOpenChange }: TaskFormProps) {
               onChange={(e) => setRole(e.target.value)}
               placeholder="e.g. backend-developer"
             />
+            <div className="mt-2 flex flex-wrap gap-1">
+              {ROLE_PRESETS.map((preset) => (
+                <Button
+                  key={preset}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-6 px-2 text-[10px]"
+                  onClick={() => setRole(preset)}
+                >
+                  {preset}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium">
+              Tags <span className="text-muted-foreground">(optional)</span>
+            </label>
+            <Input
+              value={tags}
+              onChange={(e) => setTags(e.target.value)}
+              placeholder="code:src/modules/tasks, env:api, domain:billing"
+            />
           </div>
 
           <div>
@@ -151,6 +204,27 @@ export function TaskForm({ projectId, open, onOpenChange }: TaskFormProps) {
               onChange={(e) => setExitCriteria(e.target.value)}
               placeholder="What must be true for this task to be complete?"
               className="min-h-[60px]"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium">Test Steps</label>
+            <Textarea
+              value={testSteps}
+              onChange={(e) => setTestSteps(e.target.value)}
+              placeholder="How should this ticket be tested?"
+              className="min-h-[60px]"
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium">
+              Depends On <span className="text-muted-foreground">(optional)</span>
+            </label>
+            <Input
+              value={dependsOn}
+              onChange={(e) => setDependsOn(e.target.value)}
+              placeholder="Comma-separated task IDs or {{index}} placeholders"
             />
           </div>
 

@@ -9,7 +9,15 @@ import type {
 import { apiClient } from "./client";
 
 export const learningsApi = {
-  list: (filters?: { project_id?: string; tags?: string[]; page?: number; limit?: number }) =>
+  list: (filters?: {
+    project_id?: string;
+    agent?: string;
+    tag?: string | string[];
+    since?: string;
+    search?: string;
+    page?: number;
+    per_page?: number;
+  }) =>
     apiClient.get<PaginatedResponse<Learning>>("/api/learnings", filters as Record<string, string | string[] | number | boolean | undefined>),
 
   get: (id: string) =>
@@ -23,7 +31,14 @@ export const learningsApi = {
 };
 
 export const rulesApi = {
-  list: (filters?: { project_id?: string; category?: string; severity?: string; is_active?: boolean; page?: number; limit?: number }) =>
+  list: (filters?: {
+    project_id?: string;
+    category?: string;
+    severity?: string;
+    is_active?: boolean;
+    page?: number;
+    per_page?: number;
+  }) =>
     apiClient.get<PaginatedResponse<Rule>>("/api/rules", filters as Record<string, string | string[] | number | boolean | undefined>),
 
   get: (id: string) =>

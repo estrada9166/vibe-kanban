@@ -46,3 +46,32 @@ export interface AgentFilters {
   sort_by?: "created_at" | "usage_count" | "name";
   sort_order?: "asc" | "desc";
 }
+
+export interface SpawnAgentInput {
+  project_id: string;
+  instance_name?: string;
+  role_override?: string;
+}
+
+export interface SpawnedAgentRuntime {
+  agent_id: string;
+  agent_name: string;
+  agent_display_name: string;
+  agent_identity: string;
+  role: string | null;
+  project_id: string;
+  system_prompt: string;
+  startup: {
+    demand_endpoint: string;
+    claim_next: {
+      method: "POST";
+      path: string;
+      body: {
+        project_id: string;
+        role?: string;
+        agent_identity: string;
+      };
+    };
+    ready_tasks_endpoint: string;
+  };
+}

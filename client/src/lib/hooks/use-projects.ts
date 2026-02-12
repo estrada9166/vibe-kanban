@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { projectsApi, type CreateProjectInput, type UpdateProjectInput } from "@/lib/api/projects";
 import { useProjectStore } from "@/lib/stores";
@@ -26,7 +26,7 @@ export function useSelectedProject() {
   const setSelectedProjectId = useProjectStore((s) => s.setSelectedProjectId);
   const { data, isLoading } = useProjects();
 
-  const projects = data?.data ?? [];
+  const projects = useMemo(() => data?.data ?? [], [data]);
   const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null;
 
   // Auto-select first project if none selected (in useEffect to avoid setState during render)

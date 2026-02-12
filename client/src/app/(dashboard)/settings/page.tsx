@@ -20,7 +20,6 @@ export default function SettingsPage() {
   const router = useRouter();
   const logout = useAuthStore((s) => s.logout);
   const setToken = useAuthStore((s) => s.setToken);
-  const user = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
   const { project } = useSelectedProject();
   const [isRegenerating, setIsRegenerating] = useState(false);

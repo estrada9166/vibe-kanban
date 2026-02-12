@@ -112,4 +112,14 @@ export class LearningService {
     }
     return learning as unknown as LearningRow;
   }
+
+  async delete(id: string, userId: string): Promise<void> {
+    await this.getById(id, userId);
+
+    await this.db
+      .deleteFrom("learnings")
+      .where("id", "=", id)
+      .where("user_id", "=", userId)
+      .execute();
+  }
 }

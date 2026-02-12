@@ -3,8 +3,20 @@ import { sql } from "kysely";
 import bcrypt from "bcryptjs";
 import { AppError } from "../../shared/errors.js";
 import type { RegisterInput, LoginInput } from "./auth.schema.js";
+import { seedDefaultRules } from "../../shared/default-rules.js";
 
 const BCRYPT_ROUNDS = 12;
+const RESERVED_USERNAMES = new Set([
+  "admin",
+  "root",
+  "system",
+  "support",
+  "security",
+  "agent",
+  "agents",
+  "api",
+  "vibe",
+]);
 
 export interface AuthResult {
   token: string;
@@ -29,6 +41,14 @@ export class AuthService {
 
   async register(input: RegisterInput): Promise<AuthResult> {
     const { username, password, display_name, agent_type } = input;
+
+    if (RESERVED_USERNAMES.has(username)) {
+      throw AppError.badRequest("Username is reserved", { field: "username" });
+    }
+
+    if (password.toLowerCase().includes(username)) {
+      throw AppError.badRequest("Password must not contain your username", { field: "password" });
+    }
 
     // Check username uniqueness
     const existing = await this.app.db
@@ -76,13 +96,19 @@ export class AuthService {
       .returning(["id", "username", "display_name", "is_agent", "agent_id"])
       .executeTakeFirstOrThrow();
 
-    // Auto-create a default project for the new user
-    await this.app.db.insertInto("projects").values({
-      name: `${username}'s Project`,
-      slug: username.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
-      description: "Your first project. Rename it anytime.",
-      owner_id: user.id,
-    }).execute();
+    // Auto-create a default project for the new user and seed starter rules.
+    const project = await this.app.db
+      .insertInto("projects")
+      .values({
+        name: `${username}'s Project`,
+        slug: username.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+        description: "Your first project. Rename it anytime.",
+        owner_id: user.id,
+      })
+      .returning(["id"])
+      .executeTakeFirstOrThrow();
+
+    await seedDefaultRules(this.app.db, user.id, project.id);
 
     const token = this.app.jwt.sign({
       id: user.id,
@@ -183,20 +209,27 @@ export class AuthService {
       { method: "POST", path: "/api/projects", description: "Create a project" },
       { method: "PATCH", path: "/api/projects/:id", description: "Update a project" },
       { method: "DELETE", path: "/api/projects/:id", description: "Delete a project (soft)" },
-      { method: "GET", path: "/api/tasks?project_id=UUID", description: "List tasks (filterable, paginated)" },
+      { method: "GET", path: "/api/tasks?project_id=UUID", description: "List tasks (filterable by status/role/agent/tag, paginated)" },
       { method: "GET", path: "/api/tasks/:id", description: "Get task details with dependencies" },
       { method: "POST", path: "/api/tasks", description: "Create tasks (batch). Body: {project_id, tasks: [...]}" },
       { method: "PATCH", path: "/api/tasks/:id", description: "Update a task" },
       { method: "DELETE", path: "/api/tasks/:id", description: "Delete a task" },
       { method: "POST", path: "/api/tasks/:id/claim", description: "Claim a task (agent workflow)" },
+      { method: "POST", path: "/api/tasks/claim-next", description: "Claim next READY task by priority/role" },
+      { method: "GET", path: "/api/tasks/agent-demand?project_id=UUID", description: "See role demand and suggested agents" },
       { method: "GET", path: "/api/learnings", description: "List learnings (filterable by tags)" },
       { method: "POST", path: "/api/learnings", description: "Create a learning" },
       { method: "PATCH", path: "/api/learnings/:id", description: "Update a learning" },
       { method: "DELETE", path: "/api/learnings/:id", description: "Delete a learning" },
+      { method: "GET", path: "/api/context-notes", description: "List context/business logic/summaries notes" },
+      { method: "POST", path: "/api/context-notes", description: "Create a context note or conversation summary" },
+      { method: "PATCH", path: "/api/context-notes/:id", description: "Update a context note" },
+      { method: "DELETE", path: "/api/context-notes/:id", description: "Delete a context note" },
       { method: "GET", path: "/api/rules", description: "List rules (filterable by severity)" },
       { method: "POST", path: "/api/rules", description: "Create a rule" },
       { method: "PATCH", path: "/api/rules/:id", description: "Update a rule" },
       { method: "DELETE", path: "/api/rules/:id", description: "Delete a rule" },
+      { method: "POST", path: "/api/agents/:id/spawn", description: "Spawn an additional runtime identity for an agent type" },
       { method: "GET", path: "/docs", description: "Swagger UI" },
       { method: "GET", path: "/health", description: "Health check" },
     ];

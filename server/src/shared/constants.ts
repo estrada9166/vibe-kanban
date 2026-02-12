@@ -15,6 +15,15 @@ export type Priority = (typeof PRIORITIES)[number];
 export const SEVERITY_LEVELS = ["info", "warning", "critical"] as const;
 export type SeverityLevel = (typeof SEVERITY_LEVELS)[number];
 
+export const CONTEXT_NOTE_TYPES = [
+  "CONTEXT",
+  "BUSINESS_LOGIC",
+  "IMPLEMENTATION",
+  "DECISION",
+  "CONVERSATION_SUMMARY",
+] as const;
+export type ContextNoteType = (typeof CONTEXT_NOTE_TYPES)[number];
+
 export const ERROR_CODES = {
   VALIDATION_ERROR: "VALIDATION_ERROR",
   UNAUTHORIZED: "UNAUTHORIZED",

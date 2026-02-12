@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bot, Download } from "lucide-react";
+import { Bot, Download, Rocket } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,10 +10,12 @@ import type { Agent } from "@/lib/types";
 interface AgentTypeCardProps {
   agent: Agent;
   onPull?: (id: string) => void;
+  onSpawn?: (id: string) => void;
+  isSpawning?: boolean;
   isPulling?: boolean;
 }
 
-export function AgentTypeCard({ agent, onPull, isPulling }: AgentTypeCardProps) {
+export function AgentTypeCard({ agent, onPull, onSpawn, isPulling, isSpawning }: AgentTypeCardProps) {
   return (
     <Card className="group border border-border bg-card transition-colors hover:border-primary/30">
       <CardHeader className="pb-3">
@@ -55,6 +57,18 @@ export function AgentTypeCard({ agent, onPull, isPulling }: AgentTypeCardProps) 
             <Button variant="outline" size="sm" className="h-7 text-xs" asChild>
               <Link href={`/agents/${agent.id}`}>View</Link>
             </Button>
+            {onSpawn && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => onSpawn(agent.id)}
+                disabled={isSpawning}
+              >
+                <Rocket className="mr-1 h-3 w-3" />
+                Spawn
+              </Button>
+            )}
             {onPull && (
               <Button
                 size="sm"

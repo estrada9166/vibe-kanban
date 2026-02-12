@@ -18,7 +18,8 @@ export default function LearningsPage() {
   const [activeTags, setActiveTags] = useState<string[]>([]);
 
   const { data: learningsData, isLoading: learningsLoading } = useLearnings({
-    tags: activeTags.length > 0 ? activeTags : undefined,
+    tag: activeTags.length > 0 ? activeTags : undefined,
+    search: search || undefined,
   });
   const deleteLearning = useDeleteLearning();
 
@@ -28,11 +29,6 @@ export default function LearningsPage() {
       onError: (err) => toast.error(err.message),
     });
   };
-
-  const filteredLearnings = (learningsData?.data ?? []).filter((l) => {
-    if (!search) return true;
-    return l.content.toLowerCase().includes(search.toLowerCase());
-  });
 
   return (
     <div className="space-y-4">
@@ -69,7 +65,7 @@ export default function LearningsPage() {
         </div>
       ) : (
         <LearningList
-          learnings={filteredLearnings}
+          learnings={learningsData?.data ?? []}
           onDelete={handleDeleteLearning}
         />
       )}

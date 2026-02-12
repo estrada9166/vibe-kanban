@@ -2,6 +2,7 @@ import {
   LayoutDashboard,
   Users,
   BookOpen,
+  BookText,
   ShieldCheck,
   Settings,
   Lightbulb,
@@ -24,6 +25,7 @@ export interface NavItem {
 export const dashboardNav: NavItem[] = [
   { title: "Board", href: "/board", icon: LayoutDashboard },
   { title: "Agents", href: "/agents", icon: Users },
+  { title: "Context", href: "/context", icon: BookText },
   { title: "Learnings", href: "/learnings", icon: Lightbulb },
   { title: "Rules", href: "/rules", icon: ShieldCheck },
   { title: "Docs", href: "/docs", icon: BookOpen },

@@ -7,7 +7,6 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { dashboardNav, siteConfig } from "@/config/site";
 import { useUIStore } from "@/lib/stores";
 import { cn } from "@/lib/utils";
-import { Separator } from "@/components/ui/separator";
 import { ProjectSelector } from "@/components/projects/project-selector";
 import { CreateProjectDialog } from "@/components/projects/create-project-dialog";
 

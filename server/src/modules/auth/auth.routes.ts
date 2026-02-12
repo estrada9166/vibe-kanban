@@ -6,11 +6,17 @@ export default async function authRoutes(app: FastifyInstance) {
   const authService = new AuthService(app);
 
   app.post("/auth/register", {
+    config: {
+      rateLimit: {
+        max: 5,
+        timeWindow: "10 minutes",
+      },
+    },
     schema: {
       body: registerJsonSchema,
       tags: ["auth"],
       summary: "Register a new user",
-      description: "Create a new user account. Optionally link to an agent template by providing agent_type.",
+      description: "Create a new user account with strengthened validation and abuse protection. Optionally link to an agent template by providing agent_type.",
       response: {
         201: {
           type: "object",
@@ -48,6 +54,12 @@ export default async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/auth/login", {
+    config: {
+      rateLimit: {
+        max: 10,
+        timeWindow: "1 minute",
+      },
+    },
     schema: {
       body: loginJsonSchema,
       tags: ["auth"],
@@ -115,6 +127,12 @@ export default async function authRoutes(app: FastifyInstance) {
 
   app.post("/auth/token/regenerate", {
     onRequest: [app.authenticate],
+    config: {
+      rateLimit: {
+        max: 20,
+        timeWindow: "1 minute",
+      },
+    },
     schema: {
       tags: ["auth"],
       summary: "Regenerate token",

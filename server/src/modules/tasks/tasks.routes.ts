@@ -4,12 +4,25 @@ import {
   createTasksSchema,
   updateTaskSchema,
   listTasksQuerySchema,
+  claimTaskSchema,
+  claimNextTaskSchema,
+  agentDemandQuerySchema,
   createTasksJsonSchema,
   updateTaskJsonSchema,
+  claimNextTaskJsonSchema,
 } from "./tasks.schema.js";
+import { config } from "../../config/index.js";
 
 export default async function taskRoutes(app: FastifyInstance) {
-  const taskService = new TaskService(app.db);
+  const taskService = new TaskService(
+    app.db,
+    app.lockManager,
+    app.log,
+    {
+      claimLockTtlMs: config.TASK_CLAIM_LOCK_TTL_MS,
+      claimLockWaitMs: config.TASK_CLAIM_LOCK_WAIT_MS,
+    }
+  );
 
   // All task routes require auth
   app.addHook("onRequest", app.authenticate);
@@ -41,20 +54,60 @@ export default async function taskRoutes(app: FastifyInstance) {
         required: ["project_id"],
         properties: {
           project_id: { type: "string", format: "uuid" },
-          status: { type: "string", description: "Comma-separated statuses" },
+          status: { type: "string", description: "Comma-separated statuses or repeated query parameter" },
           role: { type: "string" },
+          tag: { type: "string", description: "Comma-separated tags or repeated query parameter" },
           agent: { type: "string" },
           priority: { type: "string" },
+          search: { type: "string" },
           page: { type: "string" },
           per_page: { type: "string" },
           sort_by: { type: "string", enum: ["created_at", "updated_at", "priority", "status", "title"] },
           sort_order: { type: "string", enum: ["asc", "desc"] },
+          view: { type: "string", enum: ["full", "compact", "agent"] },
+          format: { type: "string", enum: ["objects", "matrix"] },
         },
       },
     },
   }, async (request) => {
     const query = listTasksQuerySchema.parse(request.query);
     return taskService.list(query, request.user.id);
+  });
+
+  // GET /tasks/agent-demand
+  app.get("/tasks/agent-demand", {
+    schema: {
+      tags: ["tasks"],
+      summary: "Get role demand for READY work",
+      description: "Returns role-by-role pending demand and recommended public agent templates to scale out.",
+      security: [{ bearerAuth: [] }],
+      querystring: {
+        type: "object",
+        required: ["project_id"],
+        properties: {
+          project_id: { type: "string", format: "uuid" },
+        },
+      },
+    },
+  }, async (request) => {
+    const query = agentDemandQuerySchema.parse(request.query);
+    const data = await taskService.getAgentDemand(query, request.user.id);
+    return { data };
+  });
+
+  // POST /tasks/claim-next
+  app.post("/tasks/claim-next", {
+    schema: {
+      tags: ["tasks"],
+      summary: "Claim next READY task",
+      description: "Claims the next highest-priority READY task for a project, optionally filtered by role and custom agent identity.",
+      security: [{ bearerAuth: [] }],
+      body: claimNextTaskJsonSchema,
+    },
+  }, async (request) => {
+    const input = claimNextTaskSchema.parse(request.body);
+    const data = await taskService.claimNextReady(input, request.user);
+    return { data };
   });
 
   // GET /tasks/:id
@@ -101,7 +154,7 @@ export default async function taskRoutes(app: FastifyInstance) {
     schema: {
       tags: ["tasks"],
       summary: "Claim a task",
-      description: "Atomically claim an unclaimed task. Sets agent from JWT, status to IN_PROGRESS. Fails if dependencies are not DONE.",
+      description: "Atomically claim an unclaimed task with Redis-backed lock. Sets status to IN_PROGRESS and agent identity.",
       security: [{ bearerAuth: [] }],
       params: {
         type: "object",
@@ -111,7 +164,8 @@ export default async function taskRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const { id } = request.params as { id: string };
-    const data = await taskService.claim(id, request.user);
+    const input = claimTaskSchema.parse(request.body ?? {});
+    const data = await taskService.claim(id, request.user, input);
     return { data };
   });
 

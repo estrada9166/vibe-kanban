@@ -14,6 +14,8 @@ interface AuthUser {
 interface AuthState {
   token: string | null;
   user: AuthUser | null;
+  hydrated: boolean;
+  setHydrated: (hydrated: boolean) => void;
   setAuth: (token: string, user: AuthUser) => void;
   setToken: (token: string) => void;
   logout: () => void;
@@ -25,6 +27,8 @@ export const useAuthStore = create<AuthState>()(
     (set, get) => ({
       token: null,
       user: null,
+      hydrated: false,
+      setHydrated: (hydrated) => set({ hydrated }),
       setAuth: (token, user) => set({ token, user }),
       setToken: (token) => set({ token }),
       logout: () => set({ token: null, user: null }),
@@ -32,6 +36,13 @@ export const useAuthStore = create<AuthState>()(
     }),
     {
       name: "vibe-kanban-auth",
+      partialize: (state) => ({
+        token: state.token,
+        user: state.user,
+      }),
+      onRehydrateStorage: () => (state) => {
+        state?.setHydrated(true);
+      },
     }
   )
 );

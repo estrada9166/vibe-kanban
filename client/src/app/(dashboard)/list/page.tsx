@@ -15,7 +15,7 @@ import { useRouter } from "next/navigation";
 export default function ListPage() {
   const router = useRouter();
   const viewMode = useUIStore((s) => s.viewMode);
-  const { statuses, priorities, agent, role, searchQuery } = useFilterStore();
+  const { statuses, priorities, agent, role, tag, searchQuery } = useFilterStore();
   const { project, projects, isLoading: projectsLoading } = useSelectedProject();
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -25,6 +25,7 @@ export default function ListPage() {
     priority: priorities.length === 1 ? priorities[0] : undefined,
     agent: agent || undefined,
     role: role || undefined,
+    tag: tag || undefined,
     search: searchQuery || undefined,
     per_page: 200,
   });

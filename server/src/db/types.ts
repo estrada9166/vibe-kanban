@@ -52,8 +52,10 @@ export interface TasksTable {
   priority: Generated<number>;
   agent: string | null;
   role: string | null;
+  tags: Generated<string[]>;
   owns: Generated<string[]>;
   exit_criteria: string | null;
+  test_steps: string | null;
   summary: string | null;
   metadata: Generated<Record<string, unknown>>;
   created_by: string;
@@ -95,6 +97,20 @@ export interface RulesTable {
   updated_at: Generated<Date>;
 }
 
+export interface ContextNotesTable {
+  id: Generated<string>;
+  user_id: string;
+  project_id: string | null;
+  task_id: string | null;
+  title: string;
+  note_type: string;
+  content: string;
+  tags: Generated<string[]>;
+  metadata: Generated<Record<string, unknown>>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
 export interface Database {
   users: UsersTable;
   projects: ProjectsTable;
@@ -103,4 +119,5 @@ export interface Database {
   task_dependencies: TaskDependenciesTable;
   learnings: LearningsTable;
   rules: RulesTable;
+  context_notes: ContextNotesTable;
 }

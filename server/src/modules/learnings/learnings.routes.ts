@@ -52,4 +52,22 @@ export default async function learningRoutes(app: FastifyInstance) {
     const data = await learningService.getById(id, request.user.id);
     return { data };
   });
+
+  // DELETE /learnings/:id
+  app.delete("/learnings/:id", {
+    schema: {
+      tags: ["learnings"],
+      summary: "Delete a learning",
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: "object",
+        properties: { id: { type: "string", format: "uuid" } },
+        required: ["id"],
+      },
+    },
+  }, async (request, reply) => {
+    const { id } = request.params as { id: string };
+    await learningService.delete(id, request.user.id);
+    return reply.status(204).send();
+  });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { DashboardSidebar } from "@/components/layout/dashboard-sidebar";
 import { DashboardTopbar } from "@/components/layout/dashboard-topbar";
@@ -15,19 +15,15 @@ export default function DashboardLayout({
 }) {
   const router = useRouter();
   const token = useAuthStore((s) => s.token);
-  const [mounted, setMounted] = useState(false);
+  const hasHydrated = useAuthStore((s) => s.hydrated);
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (mounted && !token) {
-      router.push("/");
+    if (hasHydrated && !token) {
+      router.replace("/");
     }
-  }, [mounted, token, router]);
+  }, [hasHydrated, token, router]);
 
-  if (!mounted) {
+  if (!hasHydrated) {
     return null;
   }
 

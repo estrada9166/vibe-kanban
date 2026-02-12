@@ -20,6 +20,26 @@ interface TaskListTableProps {
   tasks: Task[];
 }
 
+interface SortHeaderProps {
+  field: SortField;
+  children: React.ReactNode;
+  onSort: (field: SortField) => void;
+}
+
+function SortHeader({ field, children, onSort }: SortHeaderProps) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="-ml-3 h-8 gap-1 text-xs font-medium"
+      onClick={() => onSort(field)}
+    >
+      {children}
+      <ArrowUpDown className="h-3 w-3" />
+    </Button>
+  );
+}
+
 export function TaskListTable({ tasks }: TaskListTableProps) {
   const [sortField, setSortField] = useState<SortField>("priority");
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
@@ -54,18 +74,6 @@ export function TaskListTable({ tasks }: TaskListTableProps) {
     });
   }, [tasks, sortField, sortOrder]);
 
-  const SortHeader = ({ field, children }: { field: SortField; children: React.ReactNode }) => (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="-ml-3 h-8 gap-1 text-xs font-medium"
-      onClick={() => toggleSort(field)}
-    >
-      {children}
-      <ArrowUpDown className="h-3 w-3" />
-    </Button>
-  );
-
   if (tasks.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border py-16 text-center">
@@ -80,18 +88,19 @@ export function TaskListTable({ tasks }: TaskListTableProps) {
         <TableHeader>
           <TableRow>
             <TableHead className="w-16">
-              <SortHeader field="priority">Priority</SortHeader>
+              <SortHeader field="priority" onSort={toggleSort}>Priority</SortHeader>
             </TableHead>
             <TableHead>
-              <SortHeader field="title">Title</SortHeader>
+              <SortHeader field="title" onSort={toggleSort}>Title</SortHeader>
             </TableHead>
             <TableHead className="w-36">
-              <SortHeader field="status">Status</SortHeader>
+              <SortHeader field="status" onSort={toggleSort}>Status</SortHeader>
             </TableHead>
             <TableHead className="w-28">Role</TableHead>
+            <TableHead className="w-48">Tags</TableHead>
             <TableHead className="w-28">Agent</TableHead>
             <TableHead className="w-28">
-              <SortHeader field="updated_at">Updated</SortHeader>
+              <SortHeader field="updated_at" onSort={toggleSort}>Updated</SortHeader>
             </TableHead>
           </TableRow>
         </TableHeader>

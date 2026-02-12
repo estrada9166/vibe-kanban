@@ -1,8 +1,6 @@
 import { Kysely } from 'kysely';
 
 export async function seed(db: Kysely<any>): Promise<void> {
-  await db.deleteFrom('agents').execute();
-
   await db.insertInto('agents').values([
     {
       name: "product-manager",
@@ -291,5 +289,18 @@ When designing infrastructure or pipelines, provide architecture diagrams, confi
       is_public: true,
       created_by: null,
     },
-  ]).execute();
+  ])
+    .onConflict((oc) =>
+      oc.column("name").doUpdateSet((eb) => ({
+        display_name: eb.ref("excluded.display_name"),
+        description: eb.ref("excluded.description"),
+        system_prompt: eb.ref("excluded.system_prompt"),
+        capabilities: eb.ref("excluded.capabilities"),
+        default_role: eb.ref("excluded.default_role"),
+        category: eb.ref("excluded.category"),
+        is_public: eb.ref("excluded.is_public"),
+        created_by: eb.ref("excluded.created_by"),
+      }))
+    )
+    .execute();
 }

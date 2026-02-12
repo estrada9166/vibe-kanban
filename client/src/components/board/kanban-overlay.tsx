@@ -1,6 +1,5 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { PRIORITY_MAP } from "@/lib/utils/constants";
 import type { Task } from "@/lib/types";
@@ -31,6 +30,11 @@ export function KanbanOverlay({ task }: KanbanOverlayProps) {
           <span className={cn("text-[10px] font-medium", priority.color)}>
             {priority.shortLabel}
           </span>
+          {task.tags?.[0] && (
+            <span className="ml-2 rounded border border-border bg-muted/30 px-1.5 py-0.5 text-[10px] text-muted-foreground">
+              {task.tags[0]}
+            </span>
+          )}
         </div>
       )}
     </div>

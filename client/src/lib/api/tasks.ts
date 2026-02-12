@@ -5,6 +5,10 @@ import type {
   UpdateTaskInput,
   TaskFilters,
   PaginatedResponse,
+  ClaimTaskInput,
+  ClaimNextTaskInput,
+  ClaimNextTaskResult,
+  AgentDemand,
 } from "@/lib/types";
 import { apiClient } from "./client";
 
@@ -28,8 +32,14 @@ export const tasksApi = {
   updateStatus: (taskId: string, status: TaskStatus) =>
     apiClient.patch<{ data: Task }>(`/api/tasks/${taskId}`, { status }).then((res) => res.data),
 
-  claim: (taskId: string) =>
-    apiClient.post<{ data: Task }>(`/api/tasks/${taskId}/claim`).then((res) => res.data),
+  claim: (taskId: string, input?: ClaimTaskInput) =>
+    apiClient.post<{ data: Task }>(`/api/tasks/${taskId}/claim`, input).then((res) => res.data),
+
+  claimNext: (input: ClaimNextTaskInput) =>
+    apiClient.post<{ data: ClaimNextTaskResult }>("/api/tasks/claim-next", input).then((res) => res.data),
+
+  agentDemand: (projectId: string) =>
+    apiClient.get<{ data: AgentDemand }>("/api/tasks/agent-demand", { project_id: projectId }).then((res) => res.data),
 
   delete: (taskId: string) =>
     apiClient.delete<void>(`/api/tasks/${taskId}`),

@@ -1,14 +1,29 @@
 # Vibe Kanban — Task Tracker
 
-See plan: `.claude/plans/elegant-rolling-hedgehog.md`
+## Improvement Roadmap
 
-## Status
-- [x] TASK-001: Initialize monorepo
-- [ ] TASK-002: Server scaffolding
-- [ ] TASK-003: Client scaffolding
-- [ ] TASK-004-007: Database migrations + seeds
-- [ ] TASK-008-015: Server modules (auth, agents, tasks, learnings, rules, skills, integration)
-- [ ] TASK-016-018: Client foundation (layout, providers, API layer)
-- [ ] TASK-019-027: Client pages (landing, agents, docs, board, list, detail, learnings, settings)
-- [ ] TASK-028-029: Polish (loading states, responsive, dark mode)
-- [ ] TASK-030: Acceptance testing
+### Phase 1 — Security and Contract Integrity
+- [x] Enforce private agent visibility rules
+- [x] Restrict agent mutation/deletion to creator
+- [x] Block cross-project task dependency references
+- [x] Add delete endpoint for learnings
+- [x] Align pagination contract to `meta`
+- [x] Support task search in backend
+
+### Phase 2 — Agent UX and Prompt Reliability
+- [x] Add LLM product selector in prompt generator
+- [x] Add per-product setup guidance (Codex/Cursor/Claude/ChatGPT/Generic)
+- [x] Add startup verification prompt and command templates
+- [x] Embed runtime target into generated system prompt
+
+### Phase 3 — Documentation Quality
+- [x] Replace placeholder client docs
+- [x] Add root project documentation
+- [x] Add server-focused documentation
+- [x] Update API skills guide endpoints/examples
+
+### Phase 4 — Quality and Operations (Next)
+- [ ] Resolve remaining frontend lint violations
+- [ ] Add automated integration tests for auth/tasks/agents flows
+- [ ] Add CI workflow for lint/build/test gates
+- [ ] Add deployment runbook with rollback procedure

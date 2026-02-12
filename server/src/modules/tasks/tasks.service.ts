@@ -1,11 +1,21 @@
+import { type FastifyBaseLogger } from "fastify";
 import { type Kysely, sql } from "kysely";
 import type { Database } from "../../db/types.js";
 import { AppError } from "../../shared/errors.js";
+import { toMatrix, type MatrixData } from "../../shared/matrix-response.js";
 import { parsePagination, buildPaginationMeta, type PaginationMeta } from "../../shared/pagination.js";
-import type { CreateTasksInput, UpdateTaskInput, ListTasksQuery } from "./tasks.schema.js";
 import type { JwtUser } from "../../plugins/auth.js";
+import type { LockManager } from "../../plugins/lock-manager.js";
+import type {
+  CreateTasksInput,
+  UpdateTaskInput,
+  ListTasksQuery,
+  ClaimTaskInput,
+  ClaimNextTaskInput,
+  AgentDemandQuery,
+} from "./tasks.schema.js";
 
-interface TaskRow {
+export interface TaskRow {
   id: string;
   project_id: string;
   title: string;
@@ -14,8 +24,10 @@ interface TaskRow {
   priority: number;
   agent: string | null;
   role: string | null;
+  tags: string[];
   owns: string[];
   exit_criteria: string | null;
+  test_steps: string | null;
   summary: string | null;
   metadata: Record<string, unknown>;
   created_by: string;
@@ -26,12 +38,148 @@ interface TaskRow {
   depends_on?: string[];
   blocked_by?: { id: string; title: string; status: string }[];
   blocks?: { id: string; title: string; status: string }[];
+  conversation_summaries?: {
+    id: string;
+    title: string;
+    content: string;
+    created_at: string;
+    updated_at: string;
+  }[];
 }
+
+interface TaskCompactView {
+  id: string;
+  project_id: string;
+  title: string;
+  status: string;
+  priority: number;
+  role: string | null;
+  tags: string[];
+  agent: string | null;
+  depends_on: string[];
+  updated_at: string;
+}
+
+interface TaskAgentView {
+  id: string;
+  title: string;
+  status: string;
+  priority: number;
+  role: string | null;
+  tags: string[];
+  agent: string | null;
+  description: string | null;
+  exit_criteria: string | null;
+  test_steps: string | null;
+  summary: string | null;
+  depends_on: string[];
+  updated_at: string;
+}
+
+type TaskListObject = TaskRow | TaskCompactView | TaskAgentView;
+type TaskListData = TaskListObject[] | MatrixData;
+
+type TaskListView = "full" | "compact" | "agent";
+const TASK_VIEW_COLUMNS: Record<TaskListView, string[]> = {
+  full: [
+    "id",
+    "project_id",
+    "title",
+    "description",
+    "status",
+    "priority",
+    "agent",
+    "role",
+    "tags",
+    "owns",
+    "exit_criteria",
+    "test_steps",
+    "summary",
+    "metadata",
+    "created_by",
+    "claimed_at",
+    "completed_at",
+    "created_at",
+    "updated_at",
+    "depends_on",
+  ],
+  compact: [
+    "id",
+    "project_id",
+    "title",
+    "status",
+    "priority",
+    "role",
+    "tags",
+    "agent",
+    "depends_on",
+    "updated_at",
+  ],
+  agent: [
+    "id",
+    "title",
+    "status",
+    "priority",
+    "role",
+    "tags",
+    "agent",
+    "description",
+    "exit_criteria",
+    "test_steps",
+    "summary",
+    "depends_on",
+    "updated_at",
+  ],
+};
 
 const INDEX_PLACEHOLDER_RE = /^\{\{(\d+)\}\}$/;
 
+interface TaskServiceOptions {
+  claimLockTtlMs: number;
+  claimLockWaitMs: number;
+}
+
+export interface ClaimNextReadyResult {
+  claimed: boolean;
+  reason: "CLAIMED" | "NO_READY_TASKS" | "NO_UNCLAIMED_TASKS";
+  task: TaskRow | null;
+}
+
+export interface AgentDemandRole {
+  role: string;
+  ready_count: number;
+  backlog_count: number;
+  in_progress_count: number;
+  active_agents: number;
+  needed_agents: number;
+  suggested_agent_templates: {
+    id: string;
+    name: string;
+    display_name: string;
+    default_role: string | null;
+    usage_count: number;
+  }[];
+}
+
+export interface AgentDemandResponse {
+  project_id: string;
+  generated_at: string;
+  totals: {
+    ready: number;
+    backlog: number;
+    in_progress: number;
+    pending: number;
+  };
+  roles: AgentDemandRole[];
+}
+
 export class TaskService {
-  constructor(private db: Kysely<Database>) {}
+  constructor(
+    private db: Kysely<Database>,
+    private lockManager: LockManager,
+    private logger: FastifyBaseLogger,
+    private options: TaskServiceOptions
+  ) {}
 
   private async verifyProjectOwnership(projectId: string, userId: string): Promise<void> {
     const project = await this.db
@@ -48,6 +196,10 @@ export class TaskService {
     if (project.owner_id !== userId) {
       throw AppError.forbidden("You do not have access to this project");
     }
+  }
+
+  private resolveAgentIdentity(user: JwtUser, input?: string): string {
+    return input?.trim() || user.username;
   }
 
   async createTasks(input: CreateTasksInput, user: JwtUser): Promise<TaskRow[]> {
@@ -67,8 +219,10 @@ export class TaskService {
             status: taskInput.status || "BACKLOG",
             priority: taskInput.priority || 3,
             role: taskInput.role || null,
+            tags: JSON.stringify(taskInput.tags || []) as any,
             owns: JSON.stringify(taskInput.owns || []) as any,
             exit_criteria: taskInput.exit_criteria || null,
+            test_steps: taskInput.test_steps || null,
             created_by: user.id,
           })
           .returningAll()
@@ -101,10 +255,9 @@ export class TaskService {
             }
             resolvedDeps.push(createdTasks[index].id);
           } else {
-            // Validate it's a real UUID that exists
             const exists = await trx
               .selectFrom("tasks")
-              .selectAll()
+              .select(["id", "project_id"])
               .where("id", "=", dep)
               .executeTakeFirst();
 
@@ -114,14 +267,18 @@ export class TaskService {
                 dependency: dep,
               });
             }
+            if (exists.project_id !== input.project_id) {
+              throw AppError.badRequest(`Dependency task ${dep} must belong to the same project`, {
+                task_index: i,
+                dependency: dep,
+              });
+            }
             resolvedDeps.push(dep);
           }
         }
 
-        // Cycle detection via DFS
-        this.detectCycles(createdTasks, i, resolvedDeps, input.tasks);
+        this.detectCycles(createdTasks, i, resolvedDeps);
 
-        // Insert dependencies
         for (const depId of resolvedDeps) {
           await trx
             .insertInto("task_dependencies")
@@ -139,13 +296,7 @@ export class TaskService {
     });
   }
 
-  private detectCycles(
-    createdTasks: TaskRow[],
-    currentIndex: number,
-    newDeps: string[],
-    inputTasks: CreateTasksInput["tasks"]
-  ): void {
-    // Build adjacency map from all batch tasks
+  private detectCycles(createdTasks: TaskRow[], currentIndex: number, newDeps: string[]): void {
     const adjMap = new Map<string, string[]>();
 
     for (let i = 0; i < createdTasks.length; i++) {
@@ -154,7 +305,6 @@ export class TaskService {
       adjMap.set(taskId, deps);
     }
 
-    // DFS cycle detection
     const visited = new Set<string>();
     const inStack = new Set<string>();
 
@@ -183,27 +333,88 @@ export class TaskService {
     }
   }
 
-  async list(filters: ListTasksQuery, userId: string): Promise<{ data: TaskRow[]; meta: PaginationMeta }> {
+  private toView(tasks: TaskRow[], view: TaskListView): TaskListObject[] {
+    if (view === "compact") {
+      return tasks.map((task) => ({
+        id: task.id,
+        project_id: task.project_id,
+        title: task.title,
+        status: task.status,
+        priority: task.priority,
+        role: task.role,
+        tags: task.tags || [],
+        agent: task.agent,
+        depends_on: task.depends_on || [],
+        updated_at: task.updated_at,
+      }));
+    }
+
+    if (view === "agent") {
+      return tasks.map((task) => ({
+        id: task.id,
+        title: task.title,
+        status: task.status,
+        priority: task.priority,
+        role: task.role,
+        tags: task.tags || [],
+        agent: task.agent,
+        description: task.description,
+        exit_criteria: task.exit_criteria,
+        test_steps: task.test_steps,
+        summary: task.summary,
+        depends_on: task.depends_on || [],
+        updated_at: task.updated_at,
+      }));
+    }
+
+    return tasks;
+  }
+
+  async list(filters: ListTasksQuery, userId: string): Promise<{ data: TaskListData; meta: PaginationMeta }> {
     await this.verifyProjectOwnership(filters.project_id, userId);
 
     const { offset, limit, page, perPage } = parsePagination(filters);
     const sortBy = filters.sort_by || "created_at";
     const sortOrder = filters.sort_order || "desc";
+    const view = filters.view || "full";
+    const format = filters.format || "objects";
 
     let query = this.db.selectFrom("tasks").selectAll().where("project_id", "=", filters.project_id);
-    let countQuery = this.db.selectFrom("tasks").select(
-      this.db.fn.countAll().as("count")
-    ).where("project_id", "=", filters.project_id);
+    let countQuery = this.db
+      .selectFrom("tasks")
+      .select(this.db.fn.countAll().as("count"))
+      .where("project_id", "=", filters.project_id);
 
     if (filters.status) {
-      const statuses = filters.status.split(",").map((s) => s.trim());
-      query = query.where("status", "in", statuses);
-      countQuery = countQuery.where("status", "in", statuses);
+      const rawStatuses = Array.isArray(filters.status) ? filters.status : [filters.status];
+      const statuses = rawStatuses
+        .flatMap((value) => value.split(","))
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      if (statuses.length > 0) {
+        query = query.where("status", "in", statuses);
+        countQuery = countQuery.where("status", "in", statuses);
+      }
     }
 
     if (filters.role) {
       query = query.where("role", "=", filters.role);
       countQuery = countQuery.where("role", "=", filters.role);
+    }
+
+    if (filters.tag) {
+      const rawTags = Array.isArray(filters.tag) ? filters.tag : [filters.tag];
+      const tags = rawTags
+        .flatMap((value) => value.split(","))
+        .map((tag) => tag.trim())
+        .filter(Boolean);
+
+      for (const tag of tags) {
+        const tagJson = JSON.stringify([tag]);
+        query = query.where(sql<boolean>`tags @> ${tagJson}::jsonb`);
+        countQuery = countQuery.where(sql<boolean>`tags @> ${tagJson}::jsonb`);
+      }
     }
 
     if (filters.agent) {
@@ -212,8 +423,33 @@ export class TaskService {
     }
 
     if (filters.priority) {
-      query = query.where("priority", "=", parseInt(filters.priority, 10));
-      countQuery = countQuery.where("priority", "=", parseInt(filters.priority, 10));
+      const parsedPriority = parseInt(filters.priority, 10);
+      if (!Number.isNaN(parsedPriority)) {
+        query = query.where("priority", "=", parsedPriority);
+        countQuery = countQuery.where("priority", "=", parsedPriority);
+      }
+    }
+
+    if (filters.search) {
+      const search = `%${filters.search}%`;
+      query = query.where((eb) =>
+        eb.or([
+          eb("title", "ilike", search),
+          eb("description", "ilike", search),
+          eb("summary", "ilike", search),
+          eb("role", "ilike", search),
+          eb("agent", "ilike", search),
+        ])
+      );
+      countQuery = countQuery.where((eb) =>
+        eb.or([
+          eb("title", "ilike", search),
+          eb("description", "ilike", search),
+          eb("summary", "ilike", search),
+          eb("role", "ilike", search),
+          eb("agent", "ilike", search),
+        ])
+      );
     }
 
     const countResult = await countQuery.executeTakeFirstOrThrow();
@@ -223,7 +459,6 @@ export class TaskService {
       .limit(limit)
       .execute();
 
-    // Fetch dependencies for all returned tasks
     const taskIds = tasks.map((t) => t.id);
     const deps = taskIds.length > 0
       ? await this.db
@@ -239,13 +474,18 @@ export class TaskService {
       depsMap.get(dep.task_id)!.push(dep.depends_on_id);
     }
 
-    const data = tasks.map((t) => ({
-      ...t,
-      depends_on: depsMap.get(t.id) || [],
-    }));
+    const fullData = tasks.map((task) => ({
+      ...task,
+      depends_on: depsMap.get(task.id) || [],
+    })) as unknown as TaskRow[];
+
+    const objects = this.toView(fullData, view);
+    const data = format === "matrix"
+      ? toMatrix(objects as unknown as Record<string, unknown>[], TASK_VIEW_COLUMNS[view])
+      : objects;
 
     return {
-      data: data as unknown as TaskRow[],
+      data,
       meta: buildPaginationMeta(Number(countResult.count), page, perPage),
     };
   }
@@ -265,7 +505,6 @@ export class TaskService {
       await this.verifyProjectOwnership(task.project_id, userId);
     }
 
-    // Get depends_on with task info
     const deps = await this.db
       .selectFrom("task_dependencies")
       .innerJoin("tasks", "tasks.id", "task_dependencies.depends_on_id")
@@ -273,10 +512,8 @@ export class TaskService {
       .where("task_dependencies.task_id", "=", id)
       .execute();
 
-    // Get blocked_by (depends_on that are not DONE)
-    const blockedBy = deps.filter((d) => d.status !== "DONE");
+    const blockedBy = deps.filter((dep) => dep.status !== "DONE");
 
-    // Get blocks (tasks that depend on this one)
     const blocks = await this.db
       .selectFrom("task_dependencies")
       .innerJoin("tasks", "tasks.id", "task_dependencies.task_id")
@@ -284,11 +521,26 @@ export class TaskService {
       .where("task_dependencies.depends_on_id", "=", id)
       .execute();
 
+    let summariesQuery = this.db
+      .selectFrom("context_notes")
+      .select(["id", "title", "content", "created_at", "updated_at"])
+      .where("task_id", "=", id)
+      .where("note_type", "=", "CONVERSATION_SUMMARY")
+      .orderBy("created_at", "desc")
+      .limit(20);
+
+    if (userId) {
+      summariesQuery = summariesQuery.where("user_id", "=", userId);
+    }
+
+    const conversationSummaries = await summariesQuery.execute();
+
     return {
       ...task,
-      depends_on: deps.map((d) => d.id),
+      depends_on: deps.map((dep) => dep.id),
       blocked_by: blockedBy,
       blocks,
+      conversation_summaries: conversationSummaries as unknown as TaskRow["conversation_summaries"],
     } as unknown as TaskRow;
   }
 
@@ -305,12 +557,10 @@ export class TaskService {
 
     await this.verifyProjectOwnership(task.project_id, user.id);
 
-    // If task is claimed, only the claiming agent or the creator can modify
     if (task.agent && task.agent !== user.username && task.created_by !== user.id) {
       throw AppError.forbidden("Only the claiming agent or task creator can modify this task");
     }
 
-    // If setting status to IN_PROGRESS, agent must be set
     if (input.status === "IN_PROGRESS" && !task.agent && !input.agent) {
       throw AppError.badRequest("Cannot set status to IN_PROGRESS without an assigned agent");
     }
@@ -322,12 +572,13 @@ export class TaskService {
     if (input.priority !== undefined) updateData.priority = input.priority;
     if (input.agent !== undefined) updateData.agent = input.agent;
     if (input.role !== undefined) updateData.role = input.role;
+    if (input.tags !== undefined) updateData.tags = JSON.stringify(input.tags);
     if (input.owns !== undefined) updateData.owns = JSON.stringify(input.owns);
     if (input.exit_criteria !== undefined) updateData.exit_criteria = input.exit_criteria;
+    if (input.test_steps !== undefined) updateData.test_steps = input.test_steps;
     if (input.summary !== undefined) updateData.summary = input.summary;
     if (input.metadata !== undefined) updateData.metadata = JSON.stringify(input.metadata);
 
-    // Set completed_at when moving to DONE
     if (input.status === "DONE") {
       updateData.completed_at = sql`now()`;
     }
@@ -341,22 +592,10 @@ export class TaskService {
       .returningAll()
       .executeTakeFirstOrThrow();
 
-    return this.getById(updated.id);
+    return this.getById(updated.id, user.id);
   }
 
-  async claim(id: string, user: JwtUser): Promise<TaskRow> {
-    const taskForProject = await this.db
-      .selectFrom("tasks")
-      .select(["project_id"])
-      .where("id", "=", id)
-      .executeTakeFirst();
-
-    if (!taskForProject) {
-      throw AppError.notFound("Task");
-    }
-    await this.verifyProjectOwnership(taskForProject.project_id, user.id);
-
-    // Check all dependencies are DONE
+  private async claimUnsafe(id: string, agentIdentity: string): Promise<TaskRow> {
     const blockers = await this.db
       .selectFrom("task_dependencies")
       .innerJoin("tasks", "tasks.id", "task_dependencies.depends_on_id")
@@ -371,11 +610,10 @@ export class TaskService {
       });
     }
 
-    // Atomic claim: only succeeds if agent is null
     const result = await this.db
       .updateTable("tasks")
       .set({
-        agent: user.username,
+        agent: agentIdentity,
         status: "IN_PROGRESS",
         claimed_at: sql`now()`,
         updated_at: sql`now()`,
@@ -386,10 +624,9 @@ export class TaskService {
       .execute();
 
     if (result.length === 0) {
-      // Check if task exists
       const exists = await this.db
         .selectFrom("tasks")
-        .selectAll()
+        .select(["id", "agent"])
         .where("id", "=", id)
         .executeTakeFirst();
 
@@ -399,7 +636,186 @@ export class TaskService {
       throw AppError.conflict("Task is already claimed", { agent: exists.agent });
     }
 
+    this.logger.info({ taskId: id, agentIdentity }, "Task claimed");
     return this.getById(result[0].id);
+  }
+
+  async claim(id: string, user: JwtUser, input: ClaimTaskInput): Promise<TaskRow> {
+    const task = await this.db
+      .selectFrom("tasks")
+      .select(["project_id"])
+      .where("id", "=", id)
+      .executeTakeFirst();
+
+    if (!task) {
+      throw AppError.notFound("Task");
+    }
+    await this.verifyProjectOwnership(task.project_id, user.id);
+
+    const agentIdentity = this.resolveAgentIdentity(user, input.agent_identity);
+
+    return this.lockManager.withLock(
+      `task-claim:${id}`,
+      {
+        ttlMs: this.options.claimLockTtlMs,
+        waitTimeoutMs: this.options.claimLockWaitMs,
+      },
+      async () => this.claimUnsafe(id, agentIdentity)
+    );
+  }
+
+  private async findReadyCandidates(projectId: string, role?: string): Promise<{ id: string }[]> {
+    let query = this.db
+      .selectFrom("tasks as t")
+      .select(["t.id"])
+      .where("t.project_id", "=", projectId)
+      .where("t.status", "=", "READY")
+      .where("t.agent", "is", null)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom("task_dependencies as td")
+              .innerJoin("tasks as dep", "dep.id", "td.depends_on_id")
+              .select("td.id")
+              .whereRef("td.task_id", "=", "t.id")
+              .where("dep.status", "!=", "DONE")
+          )
+        )
+      );
+
+    if (role) {
+      query = query.where("t.role", "=", role);
+    }
+
+    return query
+      .orderBy("t.priority", "asc")
+      .orderBy("t.created_at", "asc")
+      .limit(25)
+      .execute();
+  }
+
+  async claimNextReady(input: ClaimNextTaskInput, user: JwtUser): Promise<ClaimNextReadyResult> {
+    await this.verifyProjectOwnership(input.project_id, user.id);
+    const agentIdentity = this.resolveAgentIdentity(user, input.agent_identity);
+    const lockKey = `task-claim-next:${input.project_id}:${input.role || "any"}`;
+
+    return this.lockManager.withLock(
+      lockKey,
+      {
+        ttlMs: this.options.claimLockTtlMs,
+        waitTimeoutMs: this.options.claimLockWaitMs,
+      },
+      async () => {
+        const candidates = await this.findReadyCandidates(input.project_id, input.role);
+        if (candidates.length === 0) {
+          return { claimed: false, reason: "NO_READY_TASKS", task: null };
+        }
+
+        for (const candidate of candidates) {
+          try {
+            const task = await this.claimUnsafe(candidate.id, agentIdentity);
+            return { claimed: true, reason: "CLAIMED", task };
+          } catch (error) {
+            if (error instanceof AppError && error.code === "CONFLICT") {
+              continue;
+            }
+            throw error;
+          }
+        }
+
+        return { claimed: false, reason: "NO_UNCLAIMED_TASKS", task: null };
+      }
+    );
+  }
+
+  async getAgentDemand(filters: AgentDemandQuery, userId: string): Promise<AgentDemandResponse> {
+    await this.verifyProjectOwnership(filters.project_id, userId);
+
+    const rows = await this.db
+      .selectFrom("tasks")
+      .select(["role", "status", "agent"])
+      .where("project_id", "=", filters.project_id)
+      .where("status", "in", ["READY", "BACKLOG", "IN_PROGRESS"])
+      .execute();
+
+    const roleMap = new Map<string, { ready: number; backlog: number; inProgress: number; activeAgents: Set<string> }>();
+
+    for (const row of rows) {
+      const roleKey = row.role || "generalist";
+      if (!roleMap.has(roleKey)) {
+        roleMap.set(roleKey, {
+          ready: 0,
+          backlog: 0,
+          inProgress: 0,
+          activeAgents: new Set<string>(),
+        });
+      }
+
+      const bucket = roleMap.get(roleKey)!;
+      if (row.status === "READY") bucket.ready += 1;
+      if (row.status === "BACKLOG") bucket.backlog += 1;
+      if (row.status === "IN_PROGRESS") {
+        bucket.inProgress += 1;
+        if (row.agent) bucket.activeAgents.add(row.agent);
+      }
+    }
+
+    const roles: AgentDemandRole[] = [];
+    const orderedRoles = [...roleMap.entries()].sort((a, b) => (b[1].ready + b[1].backlog) - (a[1].ready + a[1].backlog));
+
+    for (const [role, counts] of orderedRoles) {
+      let templateQuery = this.db
+        .selectFrom("agents")
+        .select(["id", "name", "display_name", "default_role", "usage_count"])
+        .where("is_public", "=", true);
+
+      if (role === "generalist") {
+        templateQuery = templateQuery.where("default_role", "is", null);
+      } else {
+        templateQuery = templateQuery.where("default_role", "=", role);
+      }
+
+      const templates = await templateQuery
+        .orderBy("usage_count", "desc")
+        .limit(3)
+        .execute();
+
+      const activeAgents = counts.activeAgents.size;
+      const pending = counts.ready + counts.backlog;
+      const targetAgents = Math.ceil(pending / 3);
+      const neededAgents = Math.max(0, targetAgents - activeAgents);
+
+      roles.push({
+        role,
+        ready_count: counts.ready,
+        backlog_count: counts.backlog,
+        in_progress_count: counts.inProgress,
+        active_agents: activeAgents,
+        needed_agents: neededAgents,
+        suggested_agent_templates: templates as AgentDemandRole["suggested_agent_templates"],
+      });
+    }
+
+    const totals = roles.reduce(
+      (acc, role) => {
+        acc.ready += role.ready_count;
+        acc.backlog += role.backlog_count;
+        acc.in_progress += role.in_progress_count;
+        return acc;
+      },
+      { ready: 0, backlog: 0, in_progress: 0 }
+    );
+
+    return {
+      project_id: filters.project_id,
+      generated_at: new Date().toISOString(),
+      totals: {
+        ...totals,
+        pending: totals.ready + totals.backlog,
+      },
+      roles,
+    };
   }
 
   async delete(id: string, user: JwtUser): Promise<void> {

@@ -1,36 +1,76 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Vibe Kanban Client
 
-## Getting Started
+Next.js dashboard for Vibe Kanban with agent-first UX, context memory, and orchestration docs.
 
-First, run the development server:
+## Run
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm --filter client dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Default URL: `http://localhost:3000`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Environment
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Copy and update:
 
-## Learn More
+```bash
+cp .env.example .env.local
+```
 
-To learn more about Next.js, take a look at the following resources:
+Variables:
+- `NEXT_PUBLIC_API_URL`: API base URL (default `http://localhost:1234`)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Key Areas
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `src/app/(dashboard)/*`: authenticated app pages
+- `src/app/(dashboard)/context/page.tsx`: durable context/business logic/summaries tab
+- `src/app/(marketing)/docs/page.tsx`: API quickstart + optimal multi-agent workflow
+- `src/components/tasks/task-detail-panel.tsx`: task editing + linked conversation summaries
+- `src/components/agents/prompt-generator.tsx`: product-specific prompt setup + generation
+- `src/lib/api/*`: typed API clients
+- `src/lib/hooks/*`: React Query data hooks
+- `src/lib/stores/*`: Zustand client state
 
-## Deploy on Vercel
+## Agent-First UX Highlights
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- Better quick task creation on board columns (title + role + priority).
+- Enhanced full task form with role presets, dependency input, and task tags.
+- Agent gallery supports runtime spawn action for multi-machine worker setup.
+- Task tags are visible/filterable in board/list/task-detail views.
+- New Context tab for:
+  - project context
+  - business logic
+  - implementation notes
+  - decision logs
+  - task-linked conversation summaries
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Recommended workflow shown in docs and prompt generator:
+1. Plan work and convert it into READY tickets with detailed scope + test steps.
+2. Let agents claim using `claim-next`.
+3. Keep summaries/context notes updated for handoffs.
+4. Complete tickets and continue the claim loop.
+
+## Prompt Generator
+
+The docs page (`/docs`) supports product-specific setup for:
+- Codex
+- Cursor
+- Claude
+- ChatGPT
+- Generic LLM runtimes
+
+For each product it provides:
+- recommended placement
+- setup checklist
+- verification prompt
+- startup API check command
+- generated runtime prompt using:
+  - `claim-next` orchestration
+  - role demand endpoint
+  - matrix response format for token efficiency
+  - context-notes memory flow
+
+## Quality
+
+- Lint: `pnpm --filter client lint`

@@ -3,7 +3,7 @@
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useRouter } from "next/navigation";
-import { GripVertical, User, Clock } from "lucide-react";
+import { GripVertical, User, Clock, FlaskConical } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { PRIORITY_MAP } from "@/lib/utils/constants";
@@ -80,10 +80,25 @@ export function KanbanCard({ task }: KanbanCardProps) {
                 {task.role}
               </Badge>
             )}
+            {task.tags?.slice(0, 2).map((tag) => (
+              <Badge key={tag} variant="secondary" className="text-[10px] px-1.5 py-0 font-normal">
+                {tag}
+              </Badge>
+            ))}
+            {task.tags && task.tags.length > 2 && (
+              <Badge variant="secondary" className="text-[10px] px-1.5 py-0 font-normal">
+                +{task.tags.length - 2}
+              </Badge>
+            )}
             {task.agent && (
               <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
                 <User className="h-2.5 w-2.5" />
                 {task.agent}
+              </span>
+            )}
+            {task.test_steps && (
+              <span className="flex items-center gap-0.5 text-[10px] text-emerald-500" title="Has test steps">
+                <FlaskConical className="h-2.5 w-2.5" />
               </span>
             )}
             <span className="ml-auto flex items-center gap-0.5 text-[10px] text-muted-foreground/60">

@@ -58,6 +58,9 @@ export function TaskListRow({ task }: TaskListRowProps) {
         </Select>
       </TableCell>
       <TableCell className="text-sm text-muted-foreground">{task.role ?? "-"}</TableCell>
+      <TableCell className="text-sm text-muted-foreground">
+        {task.tags && task.tags.length > 0 ? task.tags.slice(0, 2).join(", ") : "-"}
+      </TableCell>
       <TableCell className="text-sm text-muted-foreground">{task.agent ?? "-"}</TableCell>
       <TableCell className="text-sm text-muted-foreground">
         {formatRelativeTime(task.updated_at)}

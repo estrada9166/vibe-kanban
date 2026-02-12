@@ -29,16 +29,18 @@ export function TaskFilters() {
     priorities,
     agent,
     role,
+    tag,
     searchQuery,
     setStatuses,
     setPriorities,
     setAgent,
     setRole,
+    setTag,
     setSearchQuery,
     clearAll,
   } = useFilterStore();
 
-  const hasFilters = statuses.length > 0 || priorities.length > 0 || agent || role;
+  const hasFilters = statuses.length > 0 || priorities.length > 0 || agent || role || tag;
 
   const toggleStatus = (status: TaskStatus) => {
     if (statuses.includes(status)) {
@@ -125,6 +127,13 @@ export function TaskFilters() {
           className="h-8 w-32 text-sm"
         />
 
+        <Input
+          placeholder="Tag..."
+          value={tag}
+          onChange={(e) => setTag(e.target.value)}
+          className="h-8 w-36 text-sm"
+        />
+
         {hasFilters && (
           <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={clearAll}>
             <X className="mr-1 h-3 w-3" />
@@ -163,6 +172,14 @@ export function TaskFilters() {
             <Badge variant="secondary" className="gap-1 text-xs">
               Agent: {agent}
               <button onClick={() => setAgent("")}>
+                <X className="h-3 w-3" />
+              </button>
+            </Badge>
+          )}
+          {tag && (
+            <Badge variant="secondary" className="gap-1 text-xs">
+              Tag: {tag}
+              <button onClick={() => setTag("")}>
                 <X className="h-3 w-3" />
               </button>
             </Badge>

@@ -1,11 +1,13 @@
+export interface PaginationMeta {
+  page: number;
+  per_page: number;
+  total: number;
+  total_pages: number;
+}
+
 export interface PaginatedResponse<T> {
   data: T[];
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-    total_pages: number;
-  };
+  meta: PaginationMeta;
 }
 
 export interface ApiError {
@@ -58,4 +60,5 @@ export interface RegisterInput {
   username: string;
   password: string;
   display_name?: string;
+  agent_type?: string;
 }

@@ -1,7 +1,16 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Task, TaskStatus, CreateTaskInput, UpdateTaskInput, TaskFilters, PaginatedResponse } from "@/lib/types";
+import type {
+  Task,
+  TaskStatus,
+  CreateTaskInput,
+  UpdateTaskInput,
+  TaskFilters,
+  PaginatedResponse,
+  ClaimTaskInput,
+  ClaimNextTaskInput,
+} from "@/lib/types";
 import { tasksApi } from "@/lib/api";
 
 export const taskKeys = {
@@ -94,11 +103,38 @@ export function useMoveTask() {
 export function useClaimTask() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (taskId: string) => tasksApi.claim(taskId),
+    mutationFn: (input: string | { taskId: string; payload?: ClaimTaskInput }) => {
+      if (typeof input === "string") {
+        return tasksApi.claim(input);
+      }
+      return tasksApi.claim(input.taskId, input.payload);
+    },
     onSuccess: (data) => {
       queryClient.setQueryData(taskKeys.detail(data.id), data);
       queryClient.invalidateQueries({ queryKey: taskKeys.lists() });
     },
+  });
+}
+
+export function useClaimNextTask() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ClaimNextTaskInput) => tasksApi.claimNext(input),
+    onSuccess: (result) => {
+      if (result.task) {
+        queryClient.setQueryData(taskKeys.detail(result.task.id), result.task);
+      }
+      queryClient.invalidateQueries({ queryKey: taskKeys.lists() });
+    },
+  });
+}
+
+export function useAgentDemand(projectId?: string) {
+  return useQuery({
+    queryKey: [...taskKeys.all, "agent-demand", projectId],
+    queryFn: () => tasksApi.agentDemand(projectId!),
+    enabled: !!projectId,
+    refetchInterval: 30_000,
   });
 }
 

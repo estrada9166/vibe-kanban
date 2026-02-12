@@ -18,7 +18,15 @@ export const ruleKeys = {
   detail: (id: string) => [...ruleKeys.all, "detail", id] as const,
 };
 
-export function useLearnings(filters?: { project_id?: string; tags?: string[]; page?: number; limit?: number }) {
+export function useLearnings(filters?: {
+  project_id?: string;
+  agent?: string;
+  tag?: string | string[];
+  since?: string;
+  search?: string;
+  page?: number;
+  per_page?: number;
+}) {
   return useQuery({
     queryKey: learningKeys.list(filters),
     queryFn: () => learningsApi.list(filters),
@@ -45,7 +53,14 @@ export function useDeleteLearning() {
   });
 }
 
-export function useRules(filters?: { project_id?: string; category?: string; severity?: string; is_active?: boolean; page?: number; limit?: number }) {
+export function useRules(filters?: {
+  project_id?: string;
+  category?: string;
+  severity?: string;
+  is_active?: boolean;
+  page?: number;
+  per_page?: number;
+}) {
   return useQuery({
     queryKey: ruleKeys.list(filters),
     queryFn: () => rulesApi.list(filters),

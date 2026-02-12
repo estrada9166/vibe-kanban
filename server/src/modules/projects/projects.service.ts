@@ -4,6 +4,7 @@ import { AppError } from "../../shared/errors.js";
 import { parsePagination, buildPaginationMeta, type PaginationMeta } from "../../shared/pagination.js";
 import type { CreateProjectInput, UpdateProjectInput, ListProjectsQuery } from "./projects.schema.js";
 import type { JwtUser } from "../../plugins/auth.js";
+import { seedDefaultRules } from "../../shared/default-rules.js";
 
 export interface ProjectRow {
   id: string;
@@ -50,16 +51,21 @@ export class ProjectService {
     const slug = input.slug || this.generateSlug(input.name);
     const uniqueSlug = await this.ensureUniqueSlug(slug);
 
-    const project = await this.db
-      .insertInto("projects")
-      .values({
-        name: input.name,
-        slug: uniqueSlug,
-        description: input.description || null,
-        owner_id: user.id,
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
+    const project = await this.db.transaction().execute(async (trx) => {
+      const created = await trx
+        .insertInto("projects")
+        .values({
+          name: input.name,
+          slug: uniqueSlug,
+          description: input.description || null,
+          owner_id: user.id,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+
+      await seedDefaultRules(trx, user.id, created.id);
+      return created;
+    });
 
     return project as unknown as ProjectRow;
   }

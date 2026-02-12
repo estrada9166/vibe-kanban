@@ -4,6 +4,8 @@ import type {
   UpdateAgentInput,
   AgentFilters,
   PaginatedResponse,
+  SpawnAgentInput,
+  SpawnedAgentRuntime,
 } from "@/lib/types";
 import { apiClient } from "./client";
 
@@ -25,6 +27,9 @@ export const agentsApi = {
 
   pull: (id: string) =>
     apiClient.post<{ data: Agent }>(`/api/agents/${id}/pull`).then((res) => res.data),
+
+  spawn: (id: string, input: SpawnAgentInput) =>
+    apiClient.post<{ data: SpawnedAgentRuntime }>(`/api/agents/${id}/spawn`, input).then((res) => res.data),
 
   gallery: () =>
     apiClient.get<{ data: Agent[] }>("/api/agents/gallery").then((res) => res.data),

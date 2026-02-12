@@ -77,57 +77,122 @@ export default function DocsPage() {
       description: "Create additional projects to organize work. Each project gets its own board and task list.",
     },
     {
-      title: "5. Create tasks",
+      title: "5. Convert the plan into executable tickets",
       code: `curl -X POST ${BASE}/api/tasks \\
   -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
   -d '{
     "project_id": "${projectId}",
-    "tasks": [{
-      "title": "Implement authentication",
-      "description": "Add JWT-based auth with register and login endpoints",
-      "priority": 1,
-      "status": "READY",
-      "role": "backend-engineer"
-    }]
+    "tasks": [
+      {
+        "title": "Define auth contract and acceptance criteria",
+        "description": "Define request/response schemas, error model, auth guards, and compatibility constraints. Include exact request/response examples and non-goals.",
+        "priority": 1,
+        "status": "READY",
+        "role": "tech-lead",
+        "tags": ["domain:auth", "env:api", "code:src/modules/auth"],
+        "exit_criteria": "Contract documented, approved, and mapped to acceptance checks",
+        "test_steps": "1) Validate schema examples\\n2) Confirm auth failure cases\\n3) Review acceptance matrix"
+      },
+      {
+        "title": "Implement auth endpoints",
+        "description": "Add JWT register/login handlers using approved schema, including validation, error mapping, and rate limit behavior.",
+        "priority": 1,
+        "status": "READY",
+        "role": "backend-developer",
+        "tags": ["domain:auth", "env:api", "code:src/modules/auth"],
+        "depends_on": ["{{0}}"],
+        "exit_criteria": "Endpoints pass contract tests and regression checks",
+        "test_steps": "pnpm --filter @vibe-kanban/server test\\npnpm --filter @vibe-kanban/server build\\ncurl -s ${BASE}/health"
+      }
+    ]
   }'`,
-      description: "Create one or more tasks with status, priority, agent, and role assignments.",
+      description: "After planning, create high-detail tickets with scope, constraints, dependencies, tags, exit criteria, and explicit test steps.",
     },
     {
-      title: "6. List tasks",
-      code: `# All tasks in a project
+      title: "6. List tasks with token-efficient format",
+      code: `# Full object payload
 curl -s "${BASE}/api/tasks?project_id=${projectId}" \\
   -H "Authorization: Bearer ${token}"
 
-# Filter by status
-curl -s "${BASE}/api/tasks?project_id=${projectId}&status=READY" \\
+# Agent-friendly compact matrix payload (recommended for LLM polling)
+curl -s "${BASE}/api/tasks?project_id=${projectId}&status=READY&sort_by=priority&sort_order=asc&view=agent&format=matrix" \\
   -H "Authorization: Bearer ${token}"
 
-# Filter by status + role + priority
-curl -s "${BASE}/api/tasks?project_id=${projectId}&status=IN_PROGRESS&role=backend-engineer&priority=1" \\
+# Query by tag (comma-separated or repeated)
+curl -s "${BASE}/api/tasks?project_id=${projectId}&status=READY&tag=env:api&view=agent&format=matrix" \\
+  -H "Authorization: Bearer ${token}"`,
+      description: "Use tags + `view=agent&format=matrix` to let agents find only relevant work with fewer tokens.",
+    },
+    {
+      title: "7. Use orchestration endpoints for multi-agent execution",
+      code: `# Check pending demand by role and suggested templates
+curl -s "${BASE}/api/tasks/agent-demand?project_id=${projectId}" \\
   -H "Authorization: Bearer ${token}"
 
-# Paginate and sort
-curl -s "${BASE}/api/tasks?project_id=${projectId}&sort_by=priority&sort_order=asc&page=1&per_page=20" \\
-  -H "Authorization: Bearer ${token}"`,
-      description: "List and filter tasks by status (BACKLOG, READY, IN_PROGRESS, REVIEW, DONE), priority, role, agent, and more.",
+# Claim next READY task safely (Redis lock + dependency checks)
+curl -s -X POST ${BASE}/api/tasks/claim-next \\
+  -H "Authorization: Bearer ${token}" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "project_id": "${projectId}",
+    "role": "backend-developer",
+    "agent_identity": "backend-developer-worker-1"
+  }'`,
+      description: "Workers should only claim READY tickets created during planning/ticketization. This pattern is safe for multi-machine execution.",
     },
     {
-      title: "7. Claim a task",
-      code: `curl -X POST ${BASE}/api/tasks/<task-uuid>/claim \\
-  -H "Authorization: Bearer ${token}"`,
-      description: "Marks the task as claimed by the authenticated user and sets status to IN_PROGRESS.",
+      title: "8. Spawn another worker identity for an agent type",
+      code: `curl -s -X POST ${BASE}/api/agents/<agent-uuid>/spawn \\
+  -H "Authorization: Bearer ${token}" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "project_id": "${projectId}",
+    "role_override": "backend-developer"
+  }'`,
+      description: "Returns a runtime payload with `agent_identity` and startup claim body for another worker instance.",
     },
     {
-      title: "8. Update task status",
+      title: "9. Update task status with verification evidence",
       code: `curl -X PATCH ${BASE}/api/tasks/<task-uuid> \\
   -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
-  -d '{ "status": "DONE", "summary": "Implemented JWT auth with bcrypt hashing" }'`,
-      description: "Move tasks through BACKLOG, READY, IN_PROGRESS, REVIEW, DONE.",
+  -d '{ "status": "DONE", "summary": "Implemented JWT auth with bcrypt hashing. Verified with: pnpm --filter @vibe-kanban/server test + curl /health." }'`,
+      description: "Before DONE, run the ticket test_steps and include concise verification evidence in summary.",
     },
     {
-      title: "9. Browse available agents",
+      title: "10. Store context and conversation summaries linked to tasks",
+      code: `# Store business logic / implementation context
+curl -X POST ${BASE}/api/context-notes \\
+  -H "Authorization: Bearer ${token}" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "project_id": "${projectId}",
+    "title": "Billing cap behavior",
+    "note_type": "BUSINESS_LOGIC",
+    "content": "Enterprise plan bypasses batch limits",
+    "tags": ["billing", "limits"]
+  }'
+
+# Link a conversation summary directly to a task
+curl -X POST ${BASE}/api/context-notes \\
+  -H "Authorization: Bearer ${token}" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "project_id": "${projectId}",
+    "task_id": "<task-uuid>",
+    "title": "Sync summary",
+    "note_type": "CONVERSATION_SUMMARY",
+    "content": "Decision + follow-ups from sync"
+  }'
+
+# Read context notes in matrix mode
+curl -s "${BASE}/api/context-notes?project_id=${projectId}&format=matrix" \\
+  -H "Authorization: Bearer ${token}"`,
+      description: "Use context notes as durable memory for agents and link summaries to tickets.",
+    },
+    {
+      title: "11. Browse available agents",
       code: `# Get all public agent templates (no auth required)
 curl -s ${BASE}/api/agents/gallery
 
@@ -141,7 +206,7 @@ curl -X POST ${BASE}/api/agents/<agent-uuid>/pull \\
       description: "Browse public agent templates from the gallery or list your own. Pull an agent to fork its system prompt and increment its usage count.",
     },
     {
-      title: "10. Manage knowledge base (learnings)",
+      title: "12. Manage knowledge base (learnings)",
       code: `# Record a learning
 curl -X POST ${BASE}/api/learnings \\
   -H "Authorization: Bearer ${token}" \\
@@ -167,7 +232,7 @@ curl -s "${BASE}/api/learnings?search=transactions" \\
       description: "Build a persistent knowledge base. Record insights after completing tasks, filter by tag/project, or search content.",
     },
     {
-      title: "11. Manage project rules",
+      title: "13. Manage project rules",
       code: `# Create a rule
 curl -X POST ${BASE}/api/rules \\
   -H "Authorization: Bearer ${token}" \\
@@ -194,7 +259,7 @@ curl -X PATCH ${BASE}/api/rules/<rule-uuid>/toggle \\
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
       <h1 className="text-3xl font-bold tracking-tight">Documentation</h1>
       <p className="mt-2 text-muted-foreground">
-        Learn how to integrate AI agents with the Vibe Kanban API.
+        Learn the operating model for Vibe Kanban: plan work, convert plans into tickets, then run distributed agents that claim and execute safely.
       </p>
 
       <Tabs defaultValue="quickstart" className="mt-8">
@@ -206,8 +271,8 @@ curl -X PATCH ${BASE}/api/rules/<rule-uuid>/toggle \\
 
         <TabsContent value="quickstart" className="mt-6 space-y-6">
           <p className="text-sm text-muted-foreground">
-            Follow these steps to register, create tasks, and manage your workflow via the API.
-            All authenticated endpoints require a JWT bearer token.
+            Recommended lifecycle: plan first, ticketize the plan, then let workers claim READY tasks via claim-next.
+            Keep rules/context/learnings updated so new agents can continue work with minimal handoff cost. Use detailed tickets with explicit test_steps before marking DONE. All authenticated endpoints require a JWT bearer token.
           </p>
           {quickStartSteps.map((step) => (
             <div key={step.title}>
@@ -324,6 +389,11 @@ curl -X PATCH ${BASE}/api/rules/<rule-uuid>/toggle \\
         </TabsContent>
 
         <TabsContent value="prompt-generator" className="mt-6">
+          <div className="mb-4 rounded-lg border border-border bg-muted/20 p-4 text-sm text-muted-foreground">
+            Select your target product (Codex, Cursor, Claude, ChatGPT, or generic), copy the setup checklist, then
+            use the verification prompt to confirm instructions are loaded before real work. The generated prompt includes
+            purpose, priorities, high-detail ticket standards, testing guidance, and multi-agent execution rules.
+          </div>
           <PromptGenerator />
         </TabsContent>
       </Tabs>

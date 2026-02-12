@@ -4,21 +4,21 @@ import {
   createAgentSchema,
   updateAgentSchema,
   listAgentsQuerySchema,
+  spawnAgentSchema,
   createAgentJsonSchema,
   updateAgentJsonSchema,
+  spawnAgentJsonSchema,
 } from "./agents.schema.js";
 
 export default async function agentRoutes(app: FastifyInstance) {
   const agentService = new AgentService(app.db);
 
-  // GET /agents/gallery — AUTH REQUIRED (must be before /:id)
+  // GET /agents/gallery — public (must be before /:id)
   app.get("/agents/gallery", {
-    onRequest: [app.authenticate],
     schema: {
       tags: ["agents"],
       summary: "Browse public agent templates",
       description: "Returns all public agents ordered by popularity (usage_count).",
-      security: [{ bearerAuth: [] }],
     },
   }, async () => {
     const data = await agentService.gallery();
@@ -55,7 +55,7 @@ export default async function agentRoutes(app: FastifyInstance) {
     },
   }, async (request) => {
     const { id } = request.params as { id: string };
-    const data = await agentService.getById(id);
+    const data = await agentService.getById(id, request.user.id);
     return { data };
   });
 
@@ -131,6 +131,28 @@ export default async function agentRoutes(app: FastifyInstance) {
   }, async (request) => {
     const { id } = request.params as { id: string };
     const data = await agentService.pull(id, request.user.id);
+    return { data };
+  });
+
+  // POST /agents/:id/spawn — AUTH REQUIRED
+  app.post("/agents/:id/spawn", {
+    onRequest: [app.authenticate],
+    schema: {
+      tags: ["agents"],
+      summary: "Spawn a runtime identity for an agent type",
+      description: "Creates a role-ready runtime payload so you can run another worker instance of this agent on another machine.",
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: "object",
+        properties: { id: { type: "string", format: "uuid" } },
+        required: ["id"],
+      },
+      body: spawnAgentJsonSchema,
+    },
+  }, async (request) => {
+    const { id } = request.params as { id: string };
+    const input = spawnAgentSchema.parse(request.body);
+    const data = await agentService.spawnRuntime(id, input, request.user.id);
     return { data };
   });
 }

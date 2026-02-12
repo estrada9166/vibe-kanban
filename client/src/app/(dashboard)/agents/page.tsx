@@ -14,8 +14,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { AgentTypeGrid } from "@/components/agents/agent-type-grid";
 import { AgentForm } from "@/components/agents/agent-form";
-import { PromptGenerator } from "@/components/agents/prompt-generator";
-import { useAgentGallery, useCreateAgent, usePullAgent } from "@/lib/hooks";
+import { useAgentGallery, useCreateAgent, usePullAgent, useSpawnAgent, useSelectedProject } from "@/lib/hooks";
 import { toast } from "sonner";
 
 const CATEGORIES = [
@@ -35,10 +34,13 @@ export default function AgentsPage() {
   const [category, setCategory] = useState("all");
   const [formOpen, setFormOpen] = useState(false);
   const [pullingId, setPullingId] = useState<string>();
+  const [spawningId, setSpawningId] = useState<string>();
 
   const { data: agents, isLoading } = useAgentGallery();
+  const { project } = useSelectedProject();
   const createAgent = useCreateAgent();
   const pullAgent = usePullAgent();
+  const spawnAgent = useSpawnAgent();
 
   const filtered = useMemo(() => {
     if (!agents) return [];
@@ -70,6 +72,39 @@ export default function AgentsPage() {
     });
   };
 
+  const handleSpawn = (id: string) => {
+    if (!project) {
+      toast.error("Select a project before spawning an agent runtime.");
+      return;
+    }
+
+    setSpawningId(id);
+    spawnAgent.mutate(
+      {
+        id,
+        input: {
+          project_id: project.id,
+        },
+      },
+      {
+        onSuccess: async (runtime) => {
+          const claimPayload = JSON.stringify(runtime.startup.claim_next.body, null, 2);
+          try {
+            await navigator.clipboard.writeText(claimPayload);
+            toast.success(`Spawned ${runtime.agent_identity}. Claim payload copied to clipboard.`);
+          } catch {
+            toast.success(`Spawned ${runtime.agent_identity}.`);
+          }
+          setSpawningId(undefined);
+        },
+        onError: (err) => {
+          toast.error(err.message);
+          setSpawningId(undefined);
+        },
+      }
+    );
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -78,6 +113,11 @@ export default function AgentsPage() {
           <p className="mt-1 text-sm text-muted-foreground">
             Browse agent templates and generate prompts for your AI agents.
           </p>
+          {project && (
+            <p className="mt-1 text-xs text-muted-foreground/80">
+              Spawn will target project: <span className="font-medium text-foreground">{project.name}</span>
+            </p>
+          )}
         </div>
         <Button size="sm" onClick={() => setFormOpen(true)}>
           <Plus className="mr-1.5 h-3.5 w-3.5" />
@@ -119,7 +159,9 @@ export default function AgentsPage() {
         <AgentTypeGrid
           agents={filtered}
           onPull={handlePull}
+          onSpawn={handleSpawn}
           pullingId={pullingId}
+          spawningId={spawningId}
         />
       )}
 

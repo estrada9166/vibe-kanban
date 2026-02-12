@@ -27,10 +27,24 @@ export const listAgentsQuerySchema = z.object({
   per_page: z.string().optional(),
 });
 
+export const spawnAgentSchema = z.object({
+  project_id: z.string().uuid(),
+  instance_name: z
+    .string()
+    .trim()
+    .min(3)
+    .max(100)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "instance_name must be a lowercase slug")
+    .optional(),
+  role_override: z.string().trim().min(1).max(100).optional(),
+});
+
 export type CreateAgentInput = z.infer<typeof createAgentSchema>;
 export type UpdateAgentInput = z.infer<typeof updateAgentSchema>;
 export type ListAgentsQuery = z.infer<typeof listAgentsQuerySchema>;
+export type SpawnAgentInput = z.infer<typeof spawnAgentSchema>;
 
 export const createAgentJsonSchema = zodToJsonSchema(createAgentSchema, "CreateAgentInput");
 export const updateAgentJsonSchema = zodToJsonSchema(updateAgentSchema, "UpdateAgentInput");
 export const listAgentsQueryJsonSchema = zodToJsonSchema(listAgentsQuerySchema, "ListAgentsQuery");
+export const spawnAgentJsonSchema = zodToJsonSchema(spawnAgentSchema, "SpawnAgentInput");

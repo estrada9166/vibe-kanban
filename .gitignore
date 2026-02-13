@@ -11,3 +11,4 @@ cloudflare-env.d.ts
 coverage/
 .turbo/
 server/.next/
+*.tsbuildinfo

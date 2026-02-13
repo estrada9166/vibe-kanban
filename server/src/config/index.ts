@@ -16,6 +16,8 @@ const envSchema = z.object({
     .default("development"),
   CORS_ORIGIN: z.string().optional(),
   REDIS_URL: z.string().url().default("redis://localhost:6380"),
+  REDIS_POOL_MIN: z.coerce.number().int().min(1).default(2),
+  REDIS_POOL_MAX: z.coerce.number().int().min(1).default(10),
   TASK_CLAIM_LOCK_TTL_MS: z.coerce.number().int().positive().default(5000),
   TASK_CLAIM_LOCK_WAIT_MS: z.coerce.number().int().positive().default(1500),
   LOG_LEVEL: z

@@ -1,3 +1,3 @@
-import { defineCloudflareConfig } from "@opennextjs/cloudflare/config";
+const config = {};
 
-export default defineCloudflareConfig({});
+export default config;

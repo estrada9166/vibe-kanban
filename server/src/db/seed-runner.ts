@@ -7,9 +7,13 @@ dotenv.config();
 const DATABASE_URL = process.env.DATABASE_URL || "postgresql://vibe:vibe_dev_password@localhost:5433/vibe_kanban";
 
 async function runSeeds() {
+  const isProduction = process.env.NODE_ENV === "production";
   const db = new Kysely({
     dialect: new PostgresDialect({
-      pool: new pg.Pool({ connectionString: DATABASE_URL }),
+      pool: new pg.Pool({
+        connectionString: DATABASE_URL,
+        ...(isProduction && { ssl: { rejectUnauthorized: false } }),
+      }),
     }),
   });
 

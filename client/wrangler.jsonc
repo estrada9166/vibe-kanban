@@ -1,5 +1,5 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "vibe-kanban-client",
-  "pages_build_output_dir": ".open-next/assets"
+  "name": "vibe-kanban-2",
+  "pages_build_output_dir": ".open-next/assets",
 }

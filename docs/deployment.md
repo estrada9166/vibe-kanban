@@ -85,17 +85,17 @@ Create a `Procfile` in the **server** directory:
 
 ```
 web: node dist/server.js
-release: node --import tsx src/db/migrate.ts && node --import tsx src/db/seed-runner.ts
+release: node dist/db/migrate.js && node dist/db/seed-runner.js
 ```
 
 - **web**: Starts the Fastify server from compiled output.
-- **release**: Runs database migrations and seeds on every deploy (before the web dyno starts).
+- **release**: Runs database migrations and seeds from compiled output on every deploy (before the web dyno starts).
 
-### 1.5 Configure Heroku for a Monorepo Subdirectory
+> `tsx` is a devDependency and gets pruned before the release phase. Always use the compiled `dist/` files here.
 
-Since the server lives in the `server/` subdirectory, use the [Heroku Multi-Procfile](https://elements.heroku.com/buildpacks/heroku/heroku-buildpack-multi-procfile) buildpack or deploy from the subdirectory.
+### 1.5 Configure Heroku for the Monorepo Subdirectory
 
-**Option A: Subdir buildpack (recommended)**
+Since the server lives in the `server/` subdirectory, you need buildpacks that handle the monorepo layout. This configuration is required regardless of which deployment method you choose.
 
 ```bash
 heroku buildpacks:clear --app vibe-kanban-api
@@ -105,11 +105,7 @@ heroku buildpacks:add heroku/nodejs --app vibe-kanban-api
 heroku config:set PROJECT_PATH=server --app vibe-kanban-api
 ```
 
-**Option B: Deploy from a subtree**
-
-```bash
-git subtree push --prefix server heroku main
-```
+The subdir buildpack copies `server/` to the build root so the Node.js buildpack can install and build from there.
 
 ### 1.6 Build Configuration
 
@@ -132,19 +128,82 @@ Heroku will:
 3. Run the `release` command (migrations + seeds)
 4. Start the `web` process
 
-### 1.7 Deploy
+### 1.7 Deploy via GitHub Integration (Recommended)
 
-```bash
-git push heroku main
+GitHub integration gives you automatic deploys on every push to `main` and deploy previews for PRs — no need to manage a separate `heroku` git remote.
+
+#### 1.7.1 Connect the Repository
+
+1. Go to the [Heroku Dashboard](https://dashboard.heroku.com/) and open your `vibe-kanban-api` app
+2. Navigate to the **Deploy** tab
+3. Under **Deployment method**, select **GitHub**
+4. Authenticate with GitHub if prompted
+5. Search for your repository (e.g., `your-org/vibe-kanban`) and click **Connect**
+
+#### 1.7.2 Enable Automatic Deploys
+
+1. Under **Automatic deploys**, select the `main` branch
+2. (Optional) Check **Wait for CI to pass before deploy** if you have CI configured
+3. Click **Enable Automatic Deploys**
+
+Every push to `main` will now trigger a build and deploy automatically.
+
+#### 1.7.3 Trigger a Manual Deploy
+
+For the initial deploy or to deploy a specific branch on demand:
+
+1. Under **Manual deploy**, select the branch
+2. Click **Deploy Branch**
+3. Watch the build log in the Activity tab
+
+#### 1.7.4 Review Apps (Optional)
+
+Enable Review Apps to get a temporary deploy for each pull request:
+
+1. Go to the **Deploy** tab and click **Enable Review Apps**
+2. Check **Create new review apps for new pull requests automatically** (optional)
+3. Configure an `app.json` in the repo root for review app settings:
+
+```json
+{
+  "name": "vibe-kanban-api",
+  "buildpacks": [
+    { "url": "https://github.com/timanovsky/subdir-heroku-buildpack" },
+    { "url": "heroku/nodejs" }
+  ],
+  "env": {
+    "PROJECT_PATH": { "value": "server" },
+    "NODE_ENV": { "value": "production" },
+    "JWT_SECRET": { "generator": "secret" },
+    "JWT_EXPIRES_IN": { "value": "12h" },
+    "CORS_ORIGIN": { "value": "*" },
+    "LOG_LEVEL": { "value": "info" }
+  },
+  "addons": [
+    { "plan": "heroku-postgresql:essential-0" },
+    { "plan": "heroku-redis:mini" }
+  ],
+  "formation": {
+    "web": { "quantity": 1, "size": "basic" }
+  }
+}
 ```
 
-Or with subtree:
+Each PR will get its own app with a fresh database and Redis instance.
+
+### 1.8 Alternative: Deploy via CLI
+
+If you prefer deploying from the command line instead of GitHub integration:
 
 ```bash
+# Push to the Heroku git remote
+git push heroku main
+
+# Or deploy only the server subtree
 git subtree push --prefix server heroku main
 ```
 
-### 1.8 Verify
+### 1.9 Verify
 
 ```bash
 heroku logs --tail --app vibe-kanban-api
@@ -153,7 +212,7 @@ heroku logs --tail --app vibe-kanban-api
 curl https://vibe-kanban-api-<hash>.herokuapp.com/api/health
 ```
 
-### 1.9 Heroku Environment Variables Summary
+### 1.10 Heroku Environment Variables Summary
 
 | Variable                | Source             | Required |
 | ----------------------- | ------------------ | -------- |
@@ -167,127 +226,77 @@ curl https://vibe-kanban-api-<hash>.herokuapp.com/api/health
 | `TASK_CLAIM_LOCK_TTL_MS`| Manual             | No       |
 | `TASK_CLAIM_LOCK_WAIT_MS`| Manual            | No       |
 | `LOG_LEVEL`             | Manual             | No       |
+| `PROJECT_PATH`          | Manual             | Yes      |
 | `SEED_RESET_DEMO`       | Manual             | No       |
 
 ---
 
 ## Part 2: Client on Cloudflare Pages
 
-The client uses Next.js with `@opennextjs/cloudflare` for Cloudflare Workers/Pages deployment.
+Cloudflare Pages hosts **only the Next.js client**. All backend services (API, Postgres, Redis) run on Heroku (see Part 1). The client communicates with the Heroku API via `NEXT_PUBLIC_API_URL`.
+
+The client uses `@opennextjs/cloudflare` to run Next.js on the Cloudflare Workers runtime.
 
 ### Prerequisites
 
 - A [Cloudflare](https://dash.cloudflare.com/) account
-- [Wrangler CLI](https://developers.cloudflare.com/workers/wrangler/install-and-update/) installed (`npm install -g wrangler`)
-- Logged in: `wrangler login`
 
-### 2.1 Create KV Namespace and D1 Database
+### 2.1 Deploy via Cloudflare Pages Dashboard (Recommended)
 
-The OpenNext adapter uses Cloudflare KV for caching and D1 for internal metadata.
+Connect your Git repo for automatic deploys on every push to `main`.
 
-```bash
-# Create KV namespace for Next.js cache
-wrangler kv namespace create NEXT_CACHE_WORKERS_KV
-# Note the ID returned, e.g., "abc123..."
-
-# Create D1 database
-wrangler d1 create vibe-kanban
-# Note the database_id returned, e.g., "def456..."
-```
-
-### 2.2 Update wrangler.jsonc
-
-Edit `client/wrangler.jsonc` with the real IDs from step 2.1:
-
-```jsonc
-{
-  "name": "vibe-kanban-client",
-  "main": ".open-next/worker.js",
-  "compatibility_date": "2024-12-01",
-  "compatibility_flags": ["nodejs_compat"],
-  "assets": {
-    "directory": ".open-next/assets",
-    "binding": "ASSETS"
-  },
-  "kv_namespaces": [
-    {
-      "binding": "NEXT_CACHE_WORKERS_KV",
-      "id": "<YOUR_KV_NAMESPACE_ID>"
-    }
-  ],
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_id": "<YOUR_D1_DATABASE_ID>",
-      "database_name": "vibe-kanban"
-    }
-  ],
-  "vars": {
-    "NEXT_PUBLIC_API_URL": "https://vibe-kanban-api-<hash>.herokuapp.com"
-  }
-}
-```
-
-### 2.3 Set the API URL
-
-The client needs to know where the API is. Set `NEXT_PUBLIC_API_URL` to your Heroku server URL.
-
-**In `wrangler.jsonc`** (see above) add the `vars` block, or set it as a Cloudflare Pages environment variable in the dashboard.
-
-Since `NEXT_PUBLIC_*` variables are inlined at **build time** by Next.js, you must also pass it during the build:
-
-```bash
-cd client
-NEXT_PUBLIC_API_URL=https://vibe-kanban-api-<hash>.herokuapp.com npm run build
-```
-
-### 2.4 Build and Deploy
-
-```bash
-cd client
-
-# Install dependencies
-npm install
-
-# Build the Next.js app with the API URL baked in
-NEXT_PUBLIC_API_URL=https://vibe-kanban-api-<hash>.herokuapp.com npx opennextjs-cloudflare build
-
-# Deploy to Cloudflare
-wrangler deploy
-```
-
-### 2.5 Alternative: Cloudflare Pages Dashboard (Git Integration)
-
-You can also connect your Git repo directly from the Cloudflare dashboard:
+#### 2.1.1 Connect the Repository
 
 1. Go to **Cloudflare Dashboard > Workers & Pages > Create > Pages**
 2. Connect your GitHub/GitLab repository
-3. Configure the build:
-   - **Root directory**: `client`
-   - **Build command**: `npx opennextjs-cloudflare build`
-   - **Build output directory**: `.open-next`
-4. Add environment variable:
-   - `NEXT_PUBLIC_API_URL` = `https://vibe-kanban-api-<hash>.herokuapp.com`
-5. Deploy
+3. Authenticate with GitHub if prompted
 
-Each push to `main` will trigger automatic deployments.
+#### 2.1.2 Configure the Build
 
-### 2.6 Custom Domain (Optional)
+| Setting                  | Value                              |
+| ------------------------ | ---------------------------------- |
+| **Root directory**       | `client`                           |
+| **Build command**        | `npx opennextjs-cloudflare build`  |
+| **Build output directory** | `.open-next`                     |
+
+#### 2.1.3 Set Environment Variables
+
+Add the following environment variable in the Cloudflare Pages settings (**Settings > Environment Variables**):
+
+| Variable              | Value                                              |
+| --------------------- | -------------------------------------------------- |
+| `NEXT_PUBLIC_API_URL` | `https://vibe-kanban-api-<hash>.herokuapp.com`     |
+
+> Since `NEXT_PUBLIC_*` variables are inlined at **build time** by Next.js, changing this value requires a redeploy.
+
+#### 2.1.4 Deploy
+
+Click **Save and Deploy**. Each subsequent push to `main` will trigger automatic deployments.
+
+### 2.2 Custom Domain (Optional)
+
+Configure in the Cloudflare Dashboard under **Workers & Pages > your project > Custom Domains**.
+
+### 2.3 Alternative: Deploy via Wrangler CLI
+
+If you prefer deploying from the command line:
+
+1. Install [Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/): `npm install -g wrangler`
+2. Login: `wrangler login`
+3. Build and deploy:
 
 ```bash
-# Via Wrangler
-wrangler pages project update vibe-kanban-client --custom-domain your-domain.com
+cd client
+npm install
+NEXT_PUBLIC_API_URL=https://vibe-kanban-api-<hash>.herokuapp.com npx opennextjs-cloudflare build
+wrangler deploy
 ```
 
-Or configure in the Cloudflare Dashboard under **Workers & Pages > your project > Custom Domains**.
+### 2.4 Cloudflare Environment Variables Summary
 
-### 2.7 Cloudflare Environment Variables Summary
-
-| Variable               | Where to Set                | Required |
-| ---------------------- | --------------------------- | -------- |
-| `NEXT_PUBLIC_API_URL`  | Build env / wrangler vars   | Yes      |
-| KV Namespace ID        | `wrangler.jsonc`            | Yes      |
-| D1 Database ID         | `wrangler.jsonc`            | Yes      |
+| Variable              | Where to Set                          | Required |
+| --------------------- | ------------------------------------- | -------- |
+| `NEXT_PUBLIC_API_URL` | Pages settings / wrangler vars        | Yes      |
 
 ---
 
@@ -365,11 +374,6 @@ new pg.Pool({
 
 - Confirm `CORS_ORIGIN` on Heroku matches the exact Cloudflare Pages origin (no trailing slash).
 - Confirm `NEXT_PUBLIC_API_URL` was set at **build time** (not just runtime) — rebuild if changed.
-
-### Cloudflare: KV / D1 binding errors
-
-- Ensure `wrangler.jsonc` has real IDs (not `PLACEHOLDER_*`).
-- Run `wrangler kv namespace list` and `wrangler d1 list` to verify resources exist.
 
 ### Redis connection refused on Heroku
 

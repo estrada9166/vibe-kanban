@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:cloudflare": "pnpm dlx opennextjs-cloudflare@latest build",
     "start": "next start",
     "lint": "eslint"
   },

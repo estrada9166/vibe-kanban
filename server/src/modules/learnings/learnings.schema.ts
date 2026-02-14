@@ -14,8 +14,13 @@ export const listLearningsQuerySchema = z.object({
   project_id: z.string().uuid().optional(),
   since: z.string().optional(), // ISO date
   search: z.string().optional(),
+  highlight: z.enum(["true", "false"]).optional(),
   page: z.string().optional(),
   per_page: z.string().optional(),
+  format: z.enum(["objects", "matrix"]).optional(),
+  fields: z.string().optional(),
+  short_columns: z.enum(["true", "false"]).optional(),
+  truncate: z.string().optional(),
 });
 
 export type CreateLearningInput = z.infer<typeof createLearningSchema>;

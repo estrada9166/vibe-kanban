@@ -1,8 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { sql } from "kysely";
 import bcrypt from "bcryptjs";
+import { randomUUID, createHash } from "node:crypto";
 import { AppError } from "../../shared/errors.js";
-import type { RegisterInput, LoginInput } from "./auth.schema.js";
+import type { RegisterInput, LoginInput, VerifyEmailInput, ForgotPasswordInput, ResetPasswordInput, ChangePasswordInput } from "./auth.schema.js";
 import { seedDefaultRules } from "../../shared/default-rules.js";
 import { config } from "../../config/index.js";
 
@@ -15,7 +16,7 @@ function parseExpiresIn(expiresIn: string): number {
   return value * (multipliers[unit] ?? 3_600_000);
 }
 
-const BCRYPT_ROUNDS = 12;
+const BCRYPT_ROUNDS = process.env.NODE_ENV === "test" ? 4 : 12;
 const RESERVED_USERNAMES = new Set([
   "admin",
   "root",
@@ -51,7 +52,7 @@ export class AuthService {
   constructor(private app: FastifyInstance) {}
 
   async register(input: RegisterInput): Promise<AuthResult> {
-    const { username, password, display_name, agent_type } = input;
+    const { username, password, display_name, agent_type, email } = input;
 
     if (RESERVED_USERNAMES.has(username)) {
       throw AppError.badRequest("Username is reserved", { field: "username" });
@@ -70,6 +71,19 @@ export class AuthService {
 
     if (existing) {
       throw AppError.conflict("Username already taken", { field: "username" });
+    }
+
+    // Check email uniqueness if provided
+    if (email) {
+      const existingEmail = await this.app.db
+        .selectFrom("users")
+        .selectAll()
+        .where("email", "=", email)
+        .executeTakeFirst();
+
+      if (existingEmail) {
+        throw AppError.conflict("Email already taken", { field: "email" });
+      }
     }
 
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
@@ -95,6 +109,9 @@ export class AuthService {
         .execute();
     }
 
+    // Generate email verification token if email provided
+    const emailVerificationToken = email ? randomUUID() : null;
+
     const user = await this.app.db
       .insertInto("users")
       .values({
@@ -103,6 +120,9 @@ export class AuthService {
         display_name: display_name || null,
         is_agent: !!agent_type,
         agent_id: agentId,
+        email: email || null,
+        email_verification_token: emailVerificationToken,
+        email_verification_sent_at: email ? new Date() : null,
       })
       .returning(["id", "username", "display_name", "is_agent", "agent_id"])
       .executeTakeFirstOrThrow();
@@ -203,11 +223,168 @@ export class AuthService {
   async me(userId: string) {
     const user = await this.app.db
       .selectFrom("users")
-      .select(["id", "username", "display_name", "is_agent", "agent_id"])
+      .select(["id", "username", "display_name", "is_agent", "agent_id", "email", "email_verified"])
       .where("id", "=", userId)
       .executeTakeFirstOrThrow();
 
     return user;
+  }
+
+  async verifyEmail(input: VerifyEmailInput): Promise<{ verified: boolean }> {
+    const { token } = input;
+
+    const user = await this.app.db
+      .selectFrom("users")
+      .selectAll()
+      .where("email_verification_token", "=", token)
+      .executeTakeFirst();
+
+    if (!user) {
+      throw AppError.badRequest("Invalid verification token");
+    }
+
+    await this.app.db
+      .updateTable("users")
+      .set({
+        email_verified: true,
+        email_verification_token: null,
+      })
+      .where("id", "=", user.id)
+      .execute();
+
+    return { verified: true };
+  }
+
+  async resendVerification(userId: string): Promise<{ sent: boolean }> {
+    const user = await this.app.db
+      .selectFrom("users")
+      .selectAll()
+      .where("id", "=", userId)
+      .executeTakeFirstOrThrow();
+
+    if (!user.email) {
+      throw AppError.badRequest("No email address on this account");
+    }
+
+    if (user.email_verified) {
+      throw AppError.badRequest("Email is already verified");
+    }
+
+    const newToken = randomUUID();
+
+    await this.app.db
+      .updateTable("users")
+      .set({
+        email_verification_token: newToken,
+        email_verification_sent_at: new Date(),
+      })
+      .where("id", "=", userId)
+      .execute();
+
+    // TODO: Replace with actual email delivery
+    this.app.log.info({ userId, email: user.email, verificationToken: newToken }, "Email verification token generated");
+
+    return { sent: true };
+  }
+
+  async forgotPassword(input: ForgotPasswordInput): Promise<{ message: string }> {
+    const { email } = input;
+
+    const user = await this.app.db
+      .selectFrom("users")
+      .selectAll()
+      .where("email", "=", email)
+      .where("is_active", "=", true)
+      .executeTakeFirst();
+
+    if (!user) {
+      // Anti-enumeration: always return 200
+      return { message: "If that email exists, a reset link has been sent." };
+    }
+
+    const rawToken = randomUUID();
+    const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+
+    await this.app.db
+      .insertInto("password_reset_tokens")
+      .values({
+        user_id: user.id,
+        token_hash: tokenHash,
+        expires_at: new Date(Date.now() + 60 * 60 * 1000), // 1 hour
+      })
+      .execute();
+
+    // TODO: Replace with actual email delivery
+    this.app.log.info({ userId: user.id, email, resetToken: rawToken }, "Password reset token generated");
+
+    return { message: "If that email exists, a reset link has been sent." };
+  }
+
+  async resetPassword(input: ResetPasswordInput): Promise<{ reset: boolean }> {
+    const { token, new_password } = input;
+
+    const tokenHash = createHash("sha256").update(token).digest("hex");
+
+    const resetToken = await this.app.db
+      .selectFrom("password_reset_tokens")
+      .selectAll()
+      .where("token_hash", "=", tokenHash)
+      .where("used_at", "is", null)
+      .where("expires_at", ">", new Date())
+      .executeTakeFirst();
+
+    if (!resetToken) {
+      throw AppError.badRequest("Invalid or expired reset token");
+    }
+
+    const passwordHash = await bcrypt.hash(new_password, BCRYPT_ROUNDS);
+
+    // Update password and increment token_version to invalidate all sessions
+    await this.app.db
+      .updateTable("users")
+      .set({
+        password_hash: passwordHash,
+        token_version: sql`token_version + 1`,
+      })
+      .where("id", "=", resetToken.user_id)
+      .execute();
+
+    // Mark token as used
+    await this.app.db
+      .updateTable("password_reset_tokens")
+      .set({ used_at: new Date() })
+      .where("id", "=", resetToken.id)
+      .execute();
+
+    return { reset: true };
+  }
+
+  async changePassword(userId: string, input: ChangePasswordInput): Promise<{ changed: boolean }> {
+    const { current_password, new_password } = input;
+
+    const user = await this.app.db
+      .selectFrom("users")
+      .selectAll()
+      .where("id", "=", userId)
+      .executeTakeFirstOrThrow();
+
+    const valid = await bcrypt.compare(current_password, user.password_hash);
+    if (!valid) {
+      throw AppError.unauthorized("Incorrect current password");
+    }
+
+    const passwordHash = await bcrypt.hash(new_password, BCRYPT_ROUNDS);
+
+    await this.app.db
+      .updateTable("users")
+      .set({
+        password_hash: passwordHash,
+        token_version: sql`token_version + 1`,
+      })
+      .where("id", "=", userId)
+      .execute();
+
+    return { changed: true };
   }
 
   getEndpoints(): EndpointInfo[] {

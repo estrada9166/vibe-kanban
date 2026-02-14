@@ -2,7 +2,7 @@ import { type FastifyBaseLogger } from "fastify";
 import { type Kysely, sql } from "kysely";
 import type { Database } from "../../db/types.js";
 import { AppError } from "../../shared/errors.js";
-import { toMatrix, type MatrixData } from "../../shared/matrix-response.js";
+import { toMatrix, parseFields, applyFieldSelection, applyTruncation, type MatrixData, type MatrixOptions } from "../../shared/matrix-response.js";
 import { parsePagination, buildPaginationMeta, type PaginationMeta } from "../../shared/pagination.js";
 import type { JwtUser } from "../../plugins/auth.js";
 import type { LockManager } from "../../plugins/lock-manager.js";
@@ -13,6 +13,8 @@ import type {
   ClaimTaskInput,
   ClaimNextTaskInput,
   AgentDemandQuery,
+  BatchUpdateTasksInput,
+  BatchDeleteTasksInput,
 } from "./tasks.schema.js";
 
 export interface TaskRow {
@@ -370,6 +372,19 @@ export class TaskService {
     return tasks;
   }
 
+  async getLatestUpdateTime(projectId: string, userId: string): Promise<Date | null> {
+    await this.verifyProjectOwnership(projectId, userId);
+
+    const result = await this.db
+      .selectFrom("tasks")
+      .select(this.db.fn.max("updated_at").as("latest"))
+      .where("project_id", "=", projectId)
+      .executeTakeFirst();
+
+    if (!result?.latest) return null;
+    return new Date(result.latest as unknown as string);
+  }
+
   async list(filters: ListTasksQuery, userId: string): Promise<{ data: TaskListData; meta: PaginationMeta }> {
     await this.verifyProjectOwnership(filters.project_id, userId);
 
@@ -480,9 +495,26 @@ export class TaskService {
     })) as unknown as TaskRow[];
 
     const objects = this.toView(fullData, view);
-    const data = format === "matrix"
-      ? toMatrix(objects as unknown as Record<string, unknown>[], TASK_VIEW_COLUMNS[view])
-      : objects;
+    const viewColumns = TASK_VIEW_COLUMNS[view];
+    const selectedFields = parseFields(filters.fields, viewColumns);
+    const truncateLen = filters.truncate ? parseInt(filters.truncate, 10) : undefined;
+
+    let data: TaskListData;
+    if (format === "matrix") {
+      const matrixOpts: MatrixOptions = {
+        fields: selectedFields,
+        shortColumns: filters.short_columns === "true",
+        truncate: truncateLen,
+      };
+      data = toMatrix(objects as unknown as Record<string, unknown>[], viewColumns, matrixOpts);
+    } else {
+      let result = objects as unknown as Record<string, unknown>[];
+      result = applyFieldSelection(result, selectedFields);
+      if (truncateLen) {
+        result = applyTruncation(result, truncateLen);
+      }
+      data = result as unknown as TaskListData;
+    }
 
     return {
       data,
@@ -848,5 +880,103 @@ export class TaskService {
     }
 
     await this.db.deleteFrom("tasks").where("id", "=", id).execute();
+  }
+
+  async batchUpdate(input: BatchUpdateTasksInput, user: JwtUser): Promise<TaskRow[]> {
+    await this.verifyProjectOwnership(input.project_id, user.id);
+
+    return this.db.transaction().execute(async (trx) => {
+      const results: TaskRow[] = [];
+
+      for (const update of input.updates) {
+        const task = await trx
+          .selectFrom("tasks")
+          .selectAll()
+          .where("id", "=", update.id)
+          .where("project_id", "=", input.project_id)
+          .executeTakeFirst();
+
+        if (!task) {
+          throw AppError.notFound(`Task ${update.id} not found in this project`);
+        }
+
+        if (task.agent && task.agent !== user.username && task.created_by !== user.id) {
+          throw AppError.forbidden(`Only the claiming agent or task creator can modify task ${update.id}`);
+        }
+
+        const updateData: Record<string, unknown> = {};
+        if (update.title !== undefined) updateData.title = update.title;
+        if (update.description !== undefined) updateData.description = update.description;
+        if (update.status !== undefined) updateData.status = update.status;
+        if (update.priority !== undefined) updateData.priority = update.priority;
+        if (update.agent !== undefined) updateData.agent = update.agent;
+        if (update.role !== undefined) updateData.role = update.role;
+        if (update.tags !== undefined) updateData.tags = JSON.stringify(update.tags);
+        if (update.owns !== undefined) updateData.owns = JSON.stringify(update.owns);
+        if (update.exit_criteria !== undefined) updateData.exit_criteria = update.exit_criteria;
+        if (update.test_steps !== undefined) updateData.test_steps = update.test_steps;
+        if (update.summary !== undefined) updateData.summary = update.summary;
+        if (update.metadata !== undefined) updateData.metadata = JSON.stringify(update.metadata);
+
+        if (update.status === "DONE") {
+          updateData.completed_at = sql`now()`;
+        }
+
+        updateData.updated_at = sql`now()`;
+
+        const updated = await trx
+          .updateTable("tasks")
+          .set(updateData)
+          .where("id", "=", update.id)
+          .returningAll()
+          .executeTakeFirstOrThrow();
+
+        results.push(updated as unknown as TaskRow);
+      }
+
+      return results;
+    });
+  }
+
+  async batchDelete(input: BatchDeleteTasksInput, user: JwtUser): Promise<{ deleted: number }> {
+    await this.verifyProjectOwnership(input.project_id, user.id);
+
+    return this.db.transaction().execute(async (trx) => {
+      for (const taskId of input.task_ids) {
+        const task = await trx
+          .selectFrom("tasks")
+          .selectAll()
+          .where("id", "=", taskId)
+          .where("project_id", "=", input.project_id)
+          .executeTakeFirst();
+
+        if (!task) {
+          throw AppError.notFound(`Task ${taskId} not found in this project`);
+        }
+
+        if (task.created_by !== user.id && task.agent !== user.username) {
+          throw AppError.forbidden(`Only the task creator or claiming agent can delete task ${taskId}`);
+        }
+
+        const dependents = await trx
+          .selectFrom("task_dependencies")
+          .innerJoin("tasks", "tasks.id", "task_dependencies.task_id")
+          .select(["tasks.id", "tasks.title", "tasks.status"])
+          .where("task_dependencies.depends_on_id", "=", taskId)
+          .where("tasks.status", "!=", "DONE")
+          .execute();
+
+        if (dependents.length > 0) {
+          throw AppError.unprocessable(`Cannot delete task ${taskId} that has active dependents`, {
+            task_id: taskId,
+            dependents,
+          });
+        }
+
+        await trx.deleteFrom("tasks").where("id", "=", taskId).execute();
+      }
+
+      return { deleted: input.task_ids.length };
+    });
   }
 }

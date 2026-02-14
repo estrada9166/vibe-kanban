@@ -2,6 +2,7 @@ import { type Kysely, sql } from "kysely";
 import type { Database } from "../../db/types.js";
 import { AppError } from "../../shared/errors.js";
 import { parsePagination, buildPaginationMeta, type PaginationMeta } from "../../shared/pagination.js";
+import { toMatrix, parseFields, applyFieldSelection, applyTruncation, type MatrixData, type MatrixOptions } from "../../shared/matrix-response.js";
 import type { CreateRuleInput, UpdateRuleInput, ListRulesQuery } from "./rules.schema.js";
 
 export interface RuleRow {
@@ -16,6 +17,21 @@ export interface RuleRow {
   created_at: string;
   updated_at: string;
 }
+
+type RulesListData = RuleRow[] | MatrixData;
+
+const RULE_COLUMNS = [
+  "id",
+  "user_id",
+  "project_id",
+  "content",
+  "category",
+  "severity",
+  "is_active",
+  "metadata",
+  "created_at",
+  "updated_at",
+];
 
 export class RuleService {
   constructor(private db: Kysely<Database>) {}
@@ -36,8 +52,9 @@ export class RuleService {
     return rule as unknown as RuleRow;
   }
 
-  async list(filters: ListRulesQuery, userId: string): Promise<{ data: RuleRow[]; meta: PaginationMeta }> {
+  async list(filters: ListRulesQuery, userId: string): Promise<{ data: RulesListData; meta: PaginationMeta }> {
     const { offset, limit, page, perPage } = parsePagination(filters);
+    const format = filters.format || "objects";
 
     let query = this.db.selectFrom("rules").selectAll().where("user_id", "=", userId);
     let countQuery = this.db.selectFrom("rules").select(
@@ -66,14 +83,35 @@ export class RuleService {
     }
 
     const countResult = await countQuery.executeTakeFirstOrThrow();
-    const data = await query
+    const rows = await query
       .orderBy("created_at", "desc")
       .offset(offset)
       .limit(limit)
       .execute();
 
+    const items = rows as unknown as RuleRow[];
+    const selectedFields = parseFields(filters.fields, RULE_COLUMNS);
+    const truncateLen = filters.truncate ? parseInt(filters.truncate, 10) : undefined;
+
+    let data: RulesListData;
+    if (format === "matrix") {
+      const matrixOpts: MatrixOptions = {
+        fields: selectedFields,
+        shortColumns: filters.short_columns === "true",
+        truncate: truncateLen,
+      };
+      data = toMatrix(items as unknown as Record<string, unknown>[], RULE_COLUMNS, matrixOpts);
+    } else {
+      let result = items as unknown as Record<string, unknown>[];
+      result = applyFieldSelection(result, selectedFields);
+      if (truncateLen) {
+        result = applyTruncation(result, truncateLen);
+      }
+      data = result as unknown as RulesListData;
+    }
+
     return {
-      data: data as unknown as RuleRow[],
+      data,
       meta: buildPaginationMeta(Number(countResult.count), page, perPage),
     };
   }

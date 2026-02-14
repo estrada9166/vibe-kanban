@@ -2,6 +2,7 @@ import { type Kysely, sql } from "kysely";
 import type { Database } from "../../db/types.js";
 import { AppError } from "../../shared/errors.js";
 import { parsePagination, buildPaginationMeta, type PaginationMeta } from "../../shared/pagination.js";
+import { toMatrix, parseFields, applyFieldSelection, applyTruncation, type MatrixData, type MatrixOptions } from "../../shared/matrix-response.js";
 import type { CreateLearningInput, ListLearningsQuery } from "./learnings.schema.js";
 
 export interface LearningRow {
@@ -11,10 +12,25 @@ export interface LearningRow {
   content: string;
   tags: string[];
   source: string | null;
+  highlight?: string | null;
   metadata: Record<string, unknown>;
   created_at: string;
   updated_at: string;
 }
+
+type LearningsListData = LearningRow[] | MatrixData;
+
+const LEARNING_COLUMNS = [
+  "id",
+  "user_id",
+  "project_id",
+  "content",
+  "tags",
+  "source",
+  "metadata",
+  "created_at",
+  "updated_at",
+];
 
 export class LearningService {
   constructor(private db: Kysely<Database>) {}
@@ -35,8 +51,9 @@ export class LearningService {
     return learning as unknown as LearningRow;
   }
 
-  async list(filters: ListLearningsQuery, userId: string): Promise<{ data: LearningRow[]; meta: PaginationMeta }> {
+  async list(filters: ListLearningsQuery, userId: string): Promise<{ data: LearningsListData; meta: PaginationMeta }> {
     const { offset, limit, page, perPage } = parsePagination(filters);
+    const format = filters.format || "objects";
 
     let query = this.db.selectFrom("learnings").selectAll().where("user_id", "=", userId);
     let countQuery = this.db.selectFrom("learnings").select(
@@ -80,21 +97,70 @@ export class LearningService {
       countQuery = countQuery.where("created_at", ">=", new Date(filters.since));
     }
 
-    if (filters.search) {
-      const search = `%${filters.search}%`;
-      query = query.where("content", "ilike", search);
-      countQuery = countQuery.where("content", "ilike", search);
+    const useFullText = !!filters.search && filters.search.trim().length > 0;
+    const tsQuery = useFullText
+      ? sql`plainto_tsquery('english', ${filters.search})`
+      : null;
+
+    if (useFullText && tsQuery) {
+      query = query.where(sql<boolean>`search_vector @@ ${tsQuery}`);
+      countQuery = countQuery.where(sql<boolean>`search_vector @@ ${tsQuery}`);
     }
 
     const countResult = await countQuery.executeTakeFirstOrThrow();
-    const data = await query
-      .orderBy("created_at", "desc")
+
+    let finalQuery = useFullText && tsQuery
+      ? query.orderBy(sql`ts_rank(search_vector, ${tsQuery})`, "desc")
+      : query.orderBy("created_at", "desc");
+
+    const rows = await finalQuery
       .offset(offset)
       .limit(limit)
       .execute();
 
+    let items = rows as unknown as LearningRow[];
+
+    // Add highlights if requested
+    if (useFullText && tsQuery && filters.highlight === "true") {
+      const ids = items.map((i) => i.id);
+      if (ids.length > 0) {
+        const highlights = await this.db
+          .selectFrom("learnings")
+          .select([
+            "id",
+            sql<string>`ts_headline('english', content, ${tsQuery}, 'StartSel=<mark>, StopSel=</mark>, MaxFragments=3, MaxWords=30')`.as("highlight"),
+          ])
+          .where("id", "in", ids)
+          .execute();
+        const hlMap = new Map(highlights.map((h) => [h.id, h.highlight]));
+        items = items.map((item) => ({
+          ...item,
+          highlight: hlMap.get(item.id) || null,
+        }));
+      }
+    }
+    const selectedFields = parseFields(filters.fields, LEARNING_COLUMNS);
+    const truncateLen = filters.truncate ? parseInt(filters.truncate, 10) : undefined;
+
+    let data: LearningsListData;
+    if (format === "matrix") {
+      const matrixOpts: MatrixOptions = {
+        fields: selectedFields,
+        shortColumns: filters.short_columns === "true",
+        truncate: truncateLen,
+      };
+      data = toMatrix(items as unknown as Record<string, unknown>[], LEARNING_COLUMNS, matrixOpts);
+    } else {
+      let result = items as unknown as Record<string, unknown>[];
+      result = applyFieldSelection(result, selectedFields);
+      if (truncateLen) {
+        result = applyTruncation(result, truncateLen);
+      }
+      data = result as unknown as LearningsListData;
+    }
+
     return {
-      data: data as unknown as LearningRow[],
+      data,
       meta: buildPaginationMeta(Number(countResult.count), page, perPage),
     };
   }

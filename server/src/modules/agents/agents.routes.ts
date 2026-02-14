@@ -11,7 +11,7 @@ import {
 } from "./agents.schema.js";
 
 export default async function agentRoutes(app: FastifyInstance) {
-  const agentService = new AgentService(app.db);
+  const agentService = new AgentService(app.db, app);
 
   // GET /agents/gallery — public (must be before /:id)
   app.get("/agents/gallery", {
@@ -158,7 +158,7 @@ export default async function agentRoutes(app: FastifyInstance) {
     schema: {
       tags: ["agents"],
       summary: "Spawn a runtime identity for an agent type",
-      description: "Creates a role-ready runtime payload so you can run another worker instance of this agent on another machine.",
+      description: "Creates a role-ready runtime payload with a scoped JWT token so you can run another worker instance of this agent on another machine.",
       security: [{ bearerAuth: [] }],
       params: {
         type: "object",
@@ -172,5 +172,48 @@ export default async function agentRoutes(app: FastifyInstance) {
     const input = spawnAgentSchema.parse(request.body);
     const data = await agentService.spawnRuntime(id, input, request.user.id);
     return { data };
+  });
+
+  // GET /agents/:id/tokens — AUTH REQUIRED, list scoped tokens for an agent
+  app.get("/agents/:id/tokens", {
+    onRequest: [app.authenticate],
+    schema: {
+      tags: ["agents"],
+      summary: "List scoped tokens for an agent",
+      description: "Returns all scoped tokens (active, expired, and revoked) for the specified agent.",
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: "object",
+        properties: { id: { type: "string", format: "uuid" } },
+        required: ["id"],
+      },
+    },
+  }, async (request) => {
+    const { id } = request.params as { id: string };
+    const data = await agentService.listAgentTokens(id, request.user.id);
+    return { data };
+  });
+
+  // DELETE /agents/:id/tokens/:tokenId — AUTH REQUIRED, revoke a scoped token
+  app.delete("/agents/:id/tokens/:tokenId", {
+    onRequest: [app.authenticate],
+    schema: {
+      tags: ["agents"],
+      summary: "Revoke a scoped agent token",
+      description: "Revokes a specific scoped token, preventing further API access with that token.",
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: "object",
+        properties: {
+          id: { type: "string", format: "uuid" },
+          tokenId: { type: "string", format: "uuid" },
+        },
+        required: ["id", "tokenId"],
+      },
+    },
+  }, async (request, reply) => {
+    const { id, tokenId } = request.params as { id: string; tokenId: string };
+    await agentService.revokeAgentToken(id, tokenId, request.user.id);
+    return reply.status(204).send();
   });
 }

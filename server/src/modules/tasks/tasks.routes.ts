@@ -7,9 +7,13 @@ import {
   claimTaskSchema,
   claimNextTaskSchema,
   agentDemandQuerySchema,
+  batchUpdateTasksSchema,
+  batchDeleteTasksSchema,
   createTasksJsonSchema,
   updateTaskJsonSchema,
   claimNextTaskJsonSchema,
+  batchUpdateTasksJsonSchema,
+  batchDeleteTasksJsonSchema,
 } from "./tasks.schema.js";
 import { config } from "../../config/index.js";
 
@@ -72,12 +76,29 @@ export default async function taskRoutes(app: FastifyInstance) {
           sort_order: { type: "string", enum: ["asc", "desc"] },
           view: { type: "string", enum: ["full", "compact", "agent"] },
           format: { type: "string", enum: ["objects", "matrix"] },
+          fields: { type: "string", description: "Comma-separated column names for field selection" },
+          short_columns: { type: "string", enum: ["true", "false"], description: "Use abbreviated column names in matrix format" },
+          truncate: { type: "string", description: "Max character length for long text fields" },
         },
       },
     },
-  }, async (request) => {
+  }, async (request, reply) => {
     const query = listTasksQuerySchema.parse(request.query);
-    return taskService.list(query, request.user.id);
+    const ifModifiedSince = request.headers["if-modified-since"];
+    if (ifModifiedSince) {
+      const since = new Date(ifModifiedSince);
+      if (!isNaN(since.getTime())) {
+        const latest = await taskService.getLatestUpdateTime(query.project_id, request.user.id);
+        if (latest && latest <= since) {
+          return reply.status(304).send();
+        }
+      }
+    }
+    const result = await taskService.list(query, request.user.id);
+    if (result.meta.total > 0) {
+      reply.header("Last-Modified", new Date().toUTCString());
+    }
+    return result;
   });
 
   // GET /tasks/agent-demand
@@ -119,6 +140,48 @@ export default async function taskRoutes(app: FastifyInstance) {
   }, async (request) => {
     const input = claimNextTaskSchema.parse(request.body);
     const data = await taskService.claimNextReady(input, request.user);
+    return { data };
+  });
+
+  // PATCH /tasks/batch — batch update
+  app.patch("/tasks/batch", {
+    config: {
+      rateLimit: {
+        max: 300,
+        timeWindow: "1 minute",
+      },
+    },
+    schema: {
+      tags: ["tasks"],
+      summary: "Batch update tasks",
+      description: "Update multiple tasks atomically. Max 50 per batch. All updates succeed or all fail.",
+      security: [{ bearerAuth: [] }],
+      body: batchUpdateTasksJsonSchema,
+    },
+  }, async (request) => {
+    const input = batchUpdateTasksSchema.parse(request.body);
+    const data = await taskService.batchUpdate(input, request.user);
+    return { data };
+  });
+
+  // DELETE /tasks/batch — batch delete
+  app.post("/tasks/batch-delete", {
+    config: {
+      rateLimit: {
+        max: 300,
+        timeWindow: "1 minute",
+      },
+    },
+    schema: {
+      tags: ["tasks"],
+      summary: "Batch delete tasks",
+      description: "Delete multiple tasks atomically. Max 50 per batch. Ownership validated for each task. Cannot delete tasks with active dependents.",
+      security: [{ bearerAuth: [] }],
+      body: batchDeleteTasksJsonSchema,
+    },
+  }, async (request, reply) => {
+    const input = batchDeleteTasksSchema.parse(request.body);
+    const data = await taskService.batchDelete(input, request.user);
     return { data };
   });
 

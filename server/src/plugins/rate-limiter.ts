@@ -3,6 +3,8 @@ import rateLimit from "@fastify/rate-limit";
 
 export default fp(
   async (fastify) => {
+    const isTest = process.env.NODE_ENV === "test";
+
     await fastify.register(rateLimit, {
       global: true,
       max: (request) => {
@@ -16,6 +18,9 @@ export default fp(
       },
       timeWindow: "1 minute",
       allowList: (request) => {
+        // Disable all rate limiting in test environment
+        if (isTest) return true;
+
         const url = request.url;
         return url === "/health" || url.startsWith("/docs");
       },

@@ -28,9 +28,13 @@ export const listContextNotesQuerySchema = z.object({
   note_type: z.enum(CONTEXT_NOTE_TYPES).optional(),
   tag: z.union([z.string(), z.array(z.string())]).optional(),
   search: z.string().optional(),
+  highlight: z.enum(["true", "false"]).optional(),
   page: z.string().optional(),
   per_page: z.string().optional(),
   format: z.enum(["objects", "matrix"]).optional(),
+  fields: z.string().optional(),
+  short_columns: z.enum(["true", "false"]).optional(),
+  truncate: z.string().optional(),
 });
 
 export type CreateContextNoteInput = z.infer<typeof createContextNoteSchema>;

@@ -23,6 +23,10 @@ export const listRulesQuerySchema = z.object({
   is_active: z.enum(["true", "false"]).optional(),
   page: z.string().optional(),
   per_page: z.string().optional(),
+  format: z.enum(["objects", "matrix"]).optional(),
+  fields: z.string().optional(),
+  short_columns: z.enum(["true", "false"]).optional(),
+  truncate: z.string().optional(),
 });
 
 export type CreateRuleInput = z.infer<typeof createRuleSchema>;

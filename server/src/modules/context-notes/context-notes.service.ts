@@ -2,7 +2,7 @@ import { type Kysely, sql } from "kysely";
 import type { Database } from "../../db/types.js";
 import { AppError } from "../../shared/errors.js";
 import { parsePagination, buildPaginationMeta, type PaginationMeta } from "../../shared/pagination.js";
-import { toMatrix, type MatrixData } from "../../shared/matrix-response.js";
+import { toMatrix, parseFields, applyFieldSelection, applyTruncation, type MatrixData, type MatrixOptions } from "../../shared/matrix-response.js";
 import type {
   CreateContextNoteInput,
   UpdateContextNoteInput,
@@ -18,12 +18,27 @@ export interface ContextNoteRow {
   note_type: string;
   content: string;
   tags: string[];
+  highlight?: string | null;
   metadata: Record<string, unknown>;
   created_at: string;
   updated_at: string;
 }
 
 type ContextNotesData = ContextNoteRow[] | MatrixData;
+
+const CONTEXT_NOTE_COLUMNS = [
+  "id",
+  "user_id",
+  "project_id",
+  "task_id",
+  "title",
+  "note_type",
+  "content",
+  "tags",
+  "metadata",
+  "created_at",
+  "updated_at",
+];
 
 export class ContextNotesService {
   constructor(private db: Kysely<Database>) {}
@@ -146,51 +161,70 @@ export class ContextNotesService {
       }
     }
 
-    if (filters.search) {
-      const search = `%${filters.search}%`;
-      query = query.where((eb) =>
-        eb.or([
-          eb("title", "ilike", search),
-          eb("content", "ilike", search),
-        ])
-      );
-      countQuery = countQuery.where((eb) =>
-        eb.or([
-          eb("title", "ilike", search),
-          eb("content", "ilike", search),
-        ])
-      );
+    const useFullText = !!filters.search && filters.search.trim().length > 0;
+    const tsQuery = useFullText
+      ? sql`plainto_tsquery('english', ${filters.search})`
+      : null;
+
+    if (useFullText && tsQuery) {
+      query = query.where(sql<boolean>`search_vector @@ ${tsQuery}`);
+      countQuery = countQuery.where(sql<boolean>`search_vector @@ ${tsQuery}`);
     }
 
     const countResult = await countQuery.executeTakeFirstOrThrow();
-    const data = await query
-      .orderBy("created_at", "desc")
+
+    let finalQuery = useFullText && tsQuery
+      ? query.orderBy(sql`ts_rank(search_vector, ${tsQuery})`, "desc")
+      : query.orderBy("created_at", "desc");
+
+    const data = await finalQuery
       .offset(offset)
       .limit(limit)
       .execute();
 
-    const rows = data as unknown as ContextNoteRow[];
+    let items = data as unknown as ContextNoteRow[];
+
+    // Add highlights if requested
+    if (useFullText && tsQuery && filters.highlight === "true") {
+      const ids = items.map((i) => i.id);
+      if (ids.length > 0) {
+        const highlights = await this.db
+          .selectFrom("context_notes")
+          .select([
+            "id",
+            sql<string>`ts_headline('english', title || ' ' || content, ${tsQuery}, 'StartSel=<mark>, StopSel=</mark>, MaxFragments=3, MaxWords=30')`.as("highlight"),
+          ])
+          .where("id", "in", ids)
+          .execute();
+        const hlMap = new Map(highlights.map((h) => [h.id, h.highlight]));
+        items = items.map((item) => ({
+          ...item,
+          highlight: hlMap.get(item.id) || null,
+        }));
+      }
+    }
+    const selectedFields = parseFields(filters.fields, CONTEXT_NOTE_COLUMNS);
+    const truncateLen = filters.truncate ? parseInt(filters.truncate, 10) : undefined;
+
+    let result: ContextNotesData;
     if (filters.format === "matrix") {
-      const columns = [
-        "id",
-        "project_id",
-        "task_id",
-        "title",
-        "note_type",
-        "content",
-        "tags",
-        "metadata",
-        "created_at",
-        "updated_at",
-      ];
-      return {
-        data: toMatrix(rows as unknown as Record<string, unknown>[], columns),
-        meta: buildPaginationMeta(Number(countResult.count), page, perPage),
+      const matrixOpts: MatrixOptions = {
+        fields: selectedFields,
+        shortColumns: filters.short_columns === "true",
+        truncate: truncateLen,
       };
+      result = toMatrix(items as unknown as Record<string, unknown>[], CONTEXT_NOTE_COLUMNS, matrixOpts);
+    } else {
+      let objects = items as unknown as Record<string, unknown>[];
+      objects = applyFieldSelection(objects, selectedFields);
+      if (truncateLen) {
+        objects = applyTruncation(objects, truncateLen);
+      }
+      result = objects as unknown as ContextNotesData;
     }
 
     return {
-      data: rows,
+      data: result,
       meta: buildPaginationMeta(Number(countResult.count), page, perPage),
     };
   }

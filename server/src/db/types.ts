@@ -9,6 +9,10 @@ export interface UsersTable {
   agent_id: string | null;
   is_active: Generated<boolean>;
   token_version: Generated<number>;
+  email: string | null;
+  email_verified: Generated<boolean>;
+  email_verification_token: string | null;
+  email_verification_sent_at: Date | null;
   metadata: Generated<Record<string, unknown>>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
@@ -79,6 +83,7 @@ export interface LearningsTable {
   content: string;
   tags: Generated<string[]>;
   source: string | null;
+  search_vector: Generated<string | null>;
   metadata: Generated<Record<string, unknown>>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
@@ -106,9 +111,33 @@ export interface ContextNotesTable {
   note_type: string;
   content: string;
   tags: Generated<string[]>;
+  search_vector: Generated<string | null>;
   metadata: Generated<Record<string, unknown>>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+export interface AgentTokensTable {
+  id: Generated<string>;
+  agent_id: string;
+  parent_user_id: string;
+  project_id: string;
+  agent_identity: string;
+  permissions: string[];
+  token_hash: string;
+  expires_at: Date;
+  revoked_at: Date | null;
+  last_used_at: Date | null;
+  created_at: Generated<Date>;
+}
+
+export interface PasswordResetTokensTable {
+  id: Generated<string>;
+  user_id: string;
+  token_hash: string;
+  expires_at: Date;
+  used_at: Date | null;
+  created_at: Generated<Date>;
 }
 
 export interface Database {
@@ -120,4 +149,6 @@ export interface Database {
   learnings: LearningsTable;
   rules: RulesTable;
   context_notes: ContextNotesTable;
+  agent_tokens: AgentTokensTable;
+  password_reset_tokens: PasswordResetTokensTable;
 }

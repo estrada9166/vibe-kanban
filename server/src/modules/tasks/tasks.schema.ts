@@ -49,6 +49,9 @@ export const listTasksQuerySchema = z.object({
   sort_order: z.enum(["asc", "desc"]).optional(),
   view: z.enum(["full", "compact", "agent"]).optional(),
   format: z.enum(["objects", "matrix"]).optional(),
+  fields: z.string().optional(), // comma-separated column names for field selection
+  short_columns: z.enum(["true", "false"]).optional(), // abbreviated column names in matrix
+  truncate: z.string().optional(), // max length for long text fields
 });
 
 export const claimTaskSchema = z.object({
@@ -77,14 +80,44 @@ export const agentDemandQuerySchema = z.object({
   project_id: z.string().uuid(),
 });
 
+const batchUpdateItemSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string().min(1).max(500).optional(),
+  description: z.string().max(10_000).optional(),
+  status: z.enum(TASK_STATUSES).optional(),
+  priority: z.number().int().min(1).max(5).optional(),
+  agent: z.string().max(100).nullable().optional(),
+  role: z.string().max(100).optional(),
+  tags: z.array(z.string().trim().min(1).max(64)).max(30).optional(),
+  owns: z.array(z.string()).optional(),
+  exit_criteria: z.string().max(5_000).optional(),
+  test_steps: z.string().max(5_000).optional(),
+  summary: z.string().max(5_000).optional(),
+  metadata: z.record(z.unknown()).optional(),
+});
+
+export const batchUpdateTasksSchema = z.object({
+  project_id: z.string().uuid(),
+  updates: z.array(batchUpdateItemSchema).min(1).max(50),
+});
+
+export const batchDeleteTasksSchema = z.object({
+  project_id: z.string().uuid(),
+  task_ids: z.array(z.string().uuid()).min(1).max(50),
+});
+
 export type CreateTasksInput = z.infer<typeof createTasksSchema>;
 export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
 export type ListTasksQuery = z.infer<typeof listTasksQuerySchema>;
 export type ClaimTaskInput = z.infer<typeof claimTaskSchema>;
 export type ClaimNextTaskInput = z.infer<typeof claimNextTaskSchema>;
 export type AgentDemandQuery = z.infer<typeof agentDemandQuerySchema>;
+export type BatchUpdateTasksInput = z.infer<typeof batchUpdateTasksSchema>;
+export type BatchDeleteTasksInput = z.infer<typeof batchDeleteTasksSchema>;
 
 export const createTasksJsonSchema = zodToJsonSchema(createTasksSchema, "CreateTasksInput");
 export const updateTaskJsonSchema = zodToJsonSchema(updateTaskSchema, "UpdateTaskInput");
 export const claimTaskJsonSchema = zodToJsonSchema(claimTaskSchema, "ClaimTaskInput");
 export const claimNextTaskJsonSchema = zodToJsonSchema(claimNextTaskSchema, "ClaimNextTaskInput");
+export const batchUpdateTasksJsonSchema = zodToJsonSchema(batchUpdateTasksSchema, "BatchUpdateTasksInput");
+export const batchDeleteTasksJsonSchema = zodToJsonSchema(batchDeleteTasksSchema, "BatchDeleteTasksInput");

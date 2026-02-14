@@ -1,6 +1,19 @@
 import type { FastifyInstance } from "fastify";
 import { AuthService } from "./auth.service.js";
-import { registerInputSchema, loginInputSchema, registerJsonSchema, loginJsonSchema } from "./auth.schema.js";
+import {
+  registerInputSchema,
+  loginInputSchema,
+  verifyEmailInputSchema,
+  forgotPasswordInputSchema,
+  resetPasswordInputSchema,
+  changePasswordInputSchema,
+  registerJsonSchema,
+  loginJsonSchema,
+  verifyEmailJsonSchema,
+  forgotPasswordJsonSchema,
+  resetPasswordJsonSchema,
+  changePasswordJsonSchema,
+} from "./auth.schema.js";
 
 export default async function authRoutes(app: FastifyInstance) {
   const authService = new AuthService(app);
@@ -118,6 +131,8 @@ export default async function authRoutes(app: FastifyInstance) {
             display_name: { type: ["string", "null"] },
             is_agent: { type: "boolean" },
             agent_id: { type: ["string", "null"] },
+            email: { type: ["string", "null"] },
+            email_verified: { type: "boolean" },
           },
         },
       },
@@ -151,6 +166,89 @@ export default async function authRoutes(app: FastifyInstance) {
     },
   }, async (request, reply) => {
     const result = await authService.regenerateToken(request.user.id);
+    return reply.status(200).send(result);
+  });
+
+  app.post("/auth/verify-email", {
+    schema: {
+      body: verifyEmailJsonSchema,
+      tags: ["auth"],
+      summary: "Verify email address",
+      description: "Verify a user's email address using the verification token.",
+    },
+  }, async (request, reply) => {
+    const input = verifyEmailInputSchema.parse(request.body);
+    const result = await authService.verifyEmail(input);
+    return reply.status(200).send(result);
+  });
+
+  app.post("/auth/resend-verification", {
+    onRequest: [app.authenticate],
+    config: {
+      rateLimit: {
+        max: 3,
+        timeWindow: "1 hour",
+      },
+    },
+    schema: {
+      tags: ["auth"],
+      summary: "Resend email verification",
+      description: "Resend the email verification token for the authenticated user.",
+    },
+  }, async (request, reply) => {
+    const result = await authService.resendVerification(request.user.id);
+    return reply.status(200).send(result);
+  });
+
+  app.post("/auth/forgot-password", {
+    config: {
+      rateLimit: {
+        max: 5,
+        timeWindow: "10 minutes",
+      },
+    },
+    schema: {
+      body: forgotPasswordJsonSchema,
+      tags: ["auth"],
+      summary: "Request password reset",
+      description: "Request a password reset token. Always returns 200 to prevent email enumeration.",
+    },
+  }, async (request, reply) => {
+    const input = forgotPasswordInputSchema.parse(request.body);
+    const result = await authService.forgotPassword(input);
+    return reply.status(200).send(result);
+  });
+
+  app.post("/auth/reset-password", {
+    config: {
+      rateLimit: {
+        max: 5,
+        timeWindow: "10 minutes",
+      },
+    },
+    schema: {
+      body: resetPasswordJsonSchema,
+      tags: ["auth"],
+      summary: "Reset password",
+      description: "Reset password using a valid reset token.",
+    },
+  }, async (request, reply) => {
+    const input = resetPasswordInputSchema.parse(request.body);
+    const result = await authService.resetPassword(input);
+    return reply.status(200).send(result);
+  });
+
+  app.post("/auth/change-password", {
+    onRequest: [app.authenticate],
+    schema: {
+      body: changePasswordJsonSchema,
+      tags: ["auth"],
+      summary: "Change password",
+      description: "Change password for the authenticated user. Requires current password.",
+    },
+  }, async (request, reply) => {
+    const input = changePasswordInputSchema.parse(request.body);
+    const result = await authService.changePassword(request.user.id, input);
     return reply.status(200).send(result);
   });
 }

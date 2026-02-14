@@ -45,6 +45,12 @@ export default async function projectRoutes(app: FastifyInstance) {
 
   // POST /projects
   app.post("/projects", {
+    config: {
+      rateLimit: {
+        max: 300,
+        timeWindow: "1 minute",
+      },
+    },
     schema: {
       tags: ["projects"],
       summary: "Create a project",

@@ -4,15 +4,15 @@ import { TASK_STATUSES } from "../../shared/constants.js";
 
 const taskItemSchema = z.object({
   title: z.string().min(1).max(500),
-  description: z.string().optional(),
+  description: z.string().max(10_000).optional(),
   status: z.enum(TASK_STATUSES).optional(),
   priority: z.number().int().min(1).max(5).optional(),
   role: z.string().max(100).optional(),
   tags: z.array(z.string().trim().min(1).max(64)).max(30).optional(),
   owns: z.array(z.string()).optional(),
-  exit_criteria: z.string().optional(),
-  test_steps: z.string().optional(),
-  depends_on: z.array(z.string()).optional(), // UUIDs or {{index}} placeholders
+  exit_criteria: z.string().max(5_000).optional(),
+  test_steps: z.string().max(5_000).optional(),
+  depends_on: z.array(z.string()).max(20).optional(), // UUIDs or {{index}} placeholders
 });
 
 export const createTasksSchema = z.object({
@@ -22,16 +22,16 @@ export const createTasksSchema = z.object({
 
 export const updateTaskSchema = z.object({
   title: z.string().min(1).max(500).optional(),
-  description: z.string().optional(),
+  description: z.string().max(10_000).optional(),
   status: z.enum(TASK_STATUSES).optional(),
   priority: z.number().int().min(1).max(5).optional(),
   agent: z.string().max(100).nullable().optional(),
   role: z.string().max(100).optional(),
   tags: z.array(z.string().trim().min(1).max(64)).max(30).optional(),
   owns: z.array(z.string()).optional(),
-  exit_criteria: z.string().optional(),
-  test_steps: z.string().optional(),
-  summary: z.string().optional(),
+  exit_criteria: z.string().max(5_000).optional(),
+  test_steps: z.string().max(5_000).optional(),
+  summary: z.string().max(5_000).optional(),
   metadata: z.record(z.unknown()).optional(),
 });
 

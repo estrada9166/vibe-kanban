@@ -8,7 +8,7 @@ export default fp(
       max: (request) => {
         // Authenticated users get higher limits
         try {
-          if (request.user) return 1000;
+          if (request.user) return 10000;
         } catch {
           // Not authenticated
         }

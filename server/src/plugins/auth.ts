@@ -53,6 +53,13 @@ export default fp(
         });
         return;
       }
+
+      // Expose token expiry so agents can proactively regenerate
+      const payload = request.user as JwtUser & { exp?: number };
+      if (payload.exp) {
+        const expiresAt = new Date(payload.exp * 1000).toISOString();
+        reply.header("X-Token-Expires-At", expiresAt);
+      }
     });
   },
   { name: "auth", dependencies: ["database"] }

@@ -3,14 +3,14 @@ import { zodToJsonSchema } from "zod-to-json-schema";
 import { SEVERITY_LEVELS } from "../../shared/constants.js";
 
 export const createRuleSchema = z.object({
-  content: z.string().min(1),
+  content: z.string().min(1).max(5_000),
   category: z.string().max(100).optional(),
   severity: z.enum(SEVERITY_LEVELS).default("info"),
   project_id: z.string().uuid().optional(),
 });
 
 export const updateRuleSchema = z.object({
-  content: z.string().min(1).optional(),
+  content: z.string().min(1).max(5_000).optional(),
   category: z.string().max(100).optional(),
   severity: z.enum(SEVERITY_LEVELS).optional(),
   is_active: z.boolean().optional(),

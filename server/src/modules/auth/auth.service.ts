@@ -4,6 +4,16 @@ import bcrypt from "bcryptjs";
 import { AppError } from "../../shared/errors.js";
 import type { RegisterInput, LoginInput } from "./auth.schema.js";
 import { seedDefaultRules } from "../../shared/default-rules.js";
+import { config } from "../../config/index.js";
+
+function parseExpiresIn(expiresIn: string): number {
+  const match = expiresIn.match(/^(\d+)\s*(s|m|h|d)$/);
+  if (!match) return 12 * 60 * 60 * 1000; // fallback 12h
+  const value = parseInt(match[1], 10);
+  const unit = match[2];
+  const multipliers: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+  return value * (multipliers[unit] ?? 3_600_000);
+}
 
 const BCRYPT_ROUNDS = 12;
 const RESERVED_USERNAMES = new Set([
@@ -20,6 +30,7 @@ const RESERVED_USERNAMES = new Set([
 
 export interface AuthResult {
   token: string;
+  expires_at: string;
   user: {
     id: string;
     username: string;
@@ -117,8 +128,11 @@ export class AuthService {
       token_version: 0,
     });
 
+    const expiresAt = new Date(Date.now() + parseExpiresIn(config.JWT_EXPIRES_IN)).toISOString();
+
     return {
       token,
+      expires_at: expiresAt,
       user,
       endpoints: this.getEndpoints(),
     };
@@ -150,8 +164,11 @@ export class AuthService {
       token_version: user.token_version,
     });
 
+    const expiresAt = new Date(Date.now() + parseExpiresIn(config.JWT_EXPIRES_IN)).toISOString();
+
     return {
       token,
+      expires_at: expiresAt,
       user: {
         id: user.id,
         username: user.username,
@@ -163,7 +180,7 @@ export class AuthService {
     };
   }
 
-  async regenerateToken(userId: string): Promise<{ token: string }> {
+  async regenerateToken(userId: string): Promise<{ token: string; expires_at: string }> {
     const user = await this.app.db
       .updateTable("users")
       .set({ token_version: sql`token_version + 1` })
@@ -178,7 +195,9 @@ export class AuthService {
       token_version: user.token_version,
     });
 
-    return { token };
+    const expiresAt = new Date(Date.now() + parseExpiresIn(config.JWT_EXPIRES_IN)).toISOString();
+
+    return { token, expires_at: expiresAt };
   }
 
   async me(userId: string) {

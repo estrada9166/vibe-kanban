@@ -22,6 +22,7 @@ export default async function authRoutes(app: FastifyInstance) {
           type: "object",
           properties: {
             token: { type: "string" },
+            expires_at: { type: "string", format: "date-time", description: "ISO 8601 timestamp when this token expires. Call POST /api/auth/token/regenerate before this time to get a fresh token." },
             user: {
               type: "object",
               properties: {
@@ -70,6 +71,7 @@ export default async function authRoutes(app: FastifyInstance) {
           type: "object",
           properties: {
             token: { type: "string" },
+            expires_at: { type: "string", format: "date-time", description: "ISO 8601 timestamp when this token expires. Call POST /api/auth/token/regenerate before this time to get a fresh token." },
             user: {
               type: "object",
               properties: {
@@ -142,6 +144,7 @@ export default async function authRoutes(app: FastifyInstance) {
           type: "object",
           properties: {
             token: { type: "string" },
+            expires_at: { type: "string", format: "date-time", description: "ISO 8601 timestamp when this token expires." },
           },
         },
       },

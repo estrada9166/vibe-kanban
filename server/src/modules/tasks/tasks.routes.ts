@@ -29,6 +29,12 @@ export default async function taskRoutes(app: FastifyInstance) {
 
   // POST /tasks — batch create
   app.post("/tasks", {
+    config: {
+      rateLimit: {
+        max: 600,
+        timeWindow: "1 minute",
+      },
+    },
     schema: {
       tags: ["tasks"],
       summary: "Create tasks (batch)",
@@ -97,6 +103,12 @@ export default async function taskRoutes(app: FastifyInstance) {
 
   // POST /tasks/claim-next
   app.post("/tasks/claim-next", {
+    config: {
+      rateLimit: {
+        max: 1200,
+        timeWindow: "1 minute",
+      },
+    },
     schema: {
       tags: ["tasks"],
       summary: "Claim next READY task",
@@ -151,6 +163,12 @@ export default async function taskRoutes(app: FastifyInstance) {
 
   // POST /tasks/:id/claim
   app.post("/tasks/:id/claim", {
+    config: {
+      rateLimit: {
+        max: 600,
+        timeWindow: "1 minute",
+      },
+    },
     schema: {
       tags: ["tasks"],
       summary: "Claim a task",

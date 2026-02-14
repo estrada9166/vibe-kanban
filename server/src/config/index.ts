@@ -9,7 +9,7 @@ const envSchema = z.object({
     .url()
     .default("postgres://vibe:vibe_dev_password@localhost:5433/vibe_kanban"),
   JWT_SECRET: z.string().min(8, "JWT_SECRET must be at least 8 characters"),
-  JWT_EXPIRES_IN: z.string().default("12h"),
+  JWT_EXPIRES_IN: z.string().default("7d"),
   PORT: z.coerce.number().int().positive().default(1234),
   NODE_ENV: z
     .enum(["development", "production", "test"])

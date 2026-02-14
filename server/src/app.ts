@@ -11,6 +11,7 @@ import authPlugin from "./plugins/auth.js";
 import errorHandlerPlugin from "./plugins/error-handler.js";
 import rateLimiterPlugin from "./plugins/rate-limiter.js";
 import securityHeadersPlugin from "./plugins/security-headers.js";
+import markdownSerializerPlugin from "./plugins/markdown-serializer.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import agentRoutes from "./modules/agents/agents.routes.js";
 import taskRoutes from "./modules/tasks/tasks.routes.js";
@@ -26,6 +27,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     : [];
 
   const app = Fastify({
+    bodyLimit: 5_242_880, // 5 MB max request body
     logger: {
       level: config.LOG_LEVEL,
       ...(config.NODE_ENV === "development" && {
@@ -89,6 +91,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(lockManagerPlugin);
   await app.register(authPlugin);
   await app.register(rateLimiterPlugin);
+  await app.register(markdownSerializerPlugin);
 
   // --- Health check ---
   app.get("/health", {

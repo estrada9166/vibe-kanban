@@ -1,0 +1,2 @@
+web: node dist/server.js
+release: node --import tsx src/db/migrate.ts && node --import tsx src/db/seed-runner.ts

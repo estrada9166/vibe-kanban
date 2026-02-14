@@ -62,6 +62,12 @@ export default async function agentRoutes(app: FastifyInstance) {
   // POST /agents — AUTH REQUIRED
   app.post("/agents", {
     onRequest: [app.authenticate],
+    config: {
+      rateLimit: {
+        max: 300,
+        timeWindow: "1 minute",
+      },
+    },
     schema: {
       tags: ["agents"],
       summary: "Create a new agent",
@@ -117,6 +123,12 @@ export default async function agentRoutes(app: FastifyInstance) {
   // POST /agents/:id/pull — AUTH REQUIRED
   app.post("/agents/:id/pull", {
     onRequest: [app.authenticate],
+    config: {
+      rateLimit: {
+        max: 600,
+        timeWindow: "1 minute",
+      },
+    },
     schema: {
       tags: ["agents"],
       summary: "Pull a public agent",
@@ -137,6 +149,12 @@ export default async function agentRoutes(app: FastifyInstance) {
   // POST /agents/:id/spawn — AUTH REQUIRED
   app.post("/agents/:id/spawn", {
     onRequest: [app.authenticate],
+    config: {
+      rateLimit: {
+        max: 600,
+        timeWindow: "1 minute",
+      },
+    },
     schema: {
       tags: ["agents"],
       summary: "Spawn a runtime identity for an agent type",

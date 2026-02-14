@@ -4,7 +4,7 @@ import { CONTEXT_NOTE_TYPES } from "../../shared/constants.js";
 
 export const createContextNoteSchema = z.object({
   title: z.string().trim().min(1).max(255),
-  content: z.string().trim().min(1),
+  content: z.string().trim().min(1).max(20_000),
   note_type: z.enum(CONTEXT_NOTE_TYPES).default("CONTEXT"),
   project_id: z.string().uuid().optional(),
   task_id: z.string().uuid().optional(),
@@ -14,7 +14,7 @@ export const createContextNoteSchema = z.object({
 
 export const updateContextNoteSchema = z.object({
   title: z.string().trim().min(1).max(255).optional(),
-  content: z.string().trim().min(1).optional(),
+  content: z.string().trim().min(1).max(20_000).optional(),
   note_type: z.enum(CONTEXT_NOTE_TYPES).optional(),
   project_id: z.string().uuid().nullable().optional(),
   task_id: z.string().uuid().nullable().optional(),

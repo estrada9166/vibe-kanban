@@ -13,6 +13,12 @@ export default async function contextNotesRoutes(app: FastifyInstance) {
   app.addHook("onRequest", app.authenticate);
 
   app.post("/context-notes", {
+    config: {
+      rateLimit: {
+        max: 600,
+        timeWindow: "1 minute",
+      },
+    },
     schema: {
       tags: ["context-notes"],
       summary: "Create a context note",

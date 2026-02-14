@@ -2,8 +2,8 @@ import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
 export const createLearningSchema = z.object({
-  content: z.string().min(1),
-  tags: z.array(z.string()).default([]),
+  content: z.string().min(1).max(10_000),
+  tags: z.array(z.string().trim().min(1).max(64)).max(20).default([]),
   project_id: z.string().uuid().optional(),
   source: z.string().max(255).optional(),
 });

@@ -490,8 +490,18 @@ Key behaviors:
 
 - **409 on claim**: Another agent claimed the task first. Pick the next available task.
 - **422 on claim**: Task has unfinished dependencies. Skip and try later.
-- **401**: Your token may have expired. Request a new one via POST /api/auth/login.
+- **401**: Your token has expired or been revoked. Re-authenticate via `POST /api/auth/login` to get a fresh token.
 - **429**: You're being rate-limited. Back off and retry after a delay.
+
+### Token Expiry Awareness
+
+JWT tokens expire after **7 days** by default. Every authenticated response includes an `X-Token-Expires-At` header (ISO 8601) with the exact expiry timestamp. Auth endpoints (`/api/auth/login`, `/api/auth/register`, `/api/auth/token/regenerate`) also return `expires_at` in the JSON body.
+
+**Recommended agent behavior:**
+1. After login/register, store the `expires_at` value alongside the token.
+2. Before each request cycle, check if the token expires within the next **1 hour**.
+3. If expiry is approaching, call `POST /api/auth/token/regenerate` (requires the current still-valid token) to get a fresh token. This revokes all previous tokens.
+4. If you receive a `401` response, fall back to `POST /api/auth/login` with credentials to get a new token.
 
 ---
 

@@ -8,9 +8,9 @@ export const createAgentSchema = z.object({
     .max(100)
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Must be a lowercase slug (e.g. 'my-agent')"),
   display_name: z.string().min(1).max(255),
-  description: z.string().min(1),
-  system_prompt: z.string().min(1),
-  capabilities: z.array(z.string()).default([]),
+  description: z.string().min(1).max(2_000),
+  system_prompt: z.string().min(1).max(50_000),
+  capabilities: z.array(z.string().max(100)).max(30).default([]),
   default_role: z.string().max(100).optional(),
   category: z.string().max(100).optional(),
   is_public: z.boolean().default(false),

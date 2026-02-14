@@ -47,7 +47,9 @@ async function request<T>(
     }
   }
 
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = {
+    "X-Client": "vibe-kanban",
+  };
 
   if (body) {
     headers["Content-Type"] = "application/json";

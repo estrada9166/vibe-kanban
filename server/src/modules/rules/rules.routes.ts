@@ -10,6 +10,12 @@ export default async function ruleRoutes(app: FastifyInstance) {
 
   // POST /rules
   app.post("/rules", {
+    config: {
+      rateLimit: {
+        max: 600,
+        timeWindow: "1 minute",
+      },
+    },
     schema: {
       tags: ["rules"],
       summary: "Create a rule",

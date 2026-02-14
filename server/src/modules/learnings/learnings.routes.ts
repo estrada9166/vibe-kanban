@@ -10,6 +10,12 @@ export default async function learningRoutes(app: FastifyInstance) {
 
   // POST /learnings
   app.post("/learnings", {
+    config: {
+      rateLimit: {
+        max: 600,
+        timeWindow: "1 minute",
+      },
+    },
     schema: {
       tags: ["learnings"],
       summary: "Create a learning",

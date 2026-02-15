@@ -23,7 +23,9 @@ import contextNotesRoutes from "./modules/context-notes/context-notes.routes.js"
 
 export async function buildApp(): Promise<FastifyInstance> {
   const allowedOrigins = config.CORS_ORIGIN
-    ? config.CORS_ORIGIN.split(",").map((origin) => origin.trim()).filter(Boolean)
+    ? config.CORS_ORIGIN.split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean)
     : [];
 
   const app = Fastify({
@@ -44,7 +46,12 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   // --- Core plugins ---
   await app.register(cors, {
-    origin: config.NODE_ENV === "production" ? (allowedOrigins.length > 0 ? allowedOrigins : false) : true,
+    origin:
+      config.NODE_ENV === "production"
+        ? allowedOrigins.length > 0
+          ? allowedOrigins
+          : false
+        : true,
     credentials: true,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   });
@@ -60,7 +67,8 @@ export async function buildApp(): Promise<FastifyInstance> {
     openapi: {
       info: {
         title: "Vibe Kanban API",
-        description: "Project management API designed for AI agent workflows. Manage tasks, agents, learnings, and rules.",
+        description:
+          "Project management API designed for AI agent workflows. Manage tasks, agents, learnings, and rules.",
         version: "1.0.0",
       },
       servers: [
@@ -81,9 +89,11 @@ export async function buildApp(): Promise<FastifyInstance> {
     },
   });
 
-  await app.register(swaggerUi, {
-    routePrefix: "/docs",
-  });
+  if (config.NODE_ENV !== "production") {
+    await app.register(swaggerUi, {
+      routePrefix: "/docs",
+    });
+  }
 
   // --- Application plugins ---
   await app.register(databasePlugin);
@@ -94,36 +104,43 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(markdownSerializerPlugin);
 
   // --- Health check ---
-  app.get("/health", {
-    schema: {
-      tags: ["system"],
-      summary: "Health check",
-      response: {
-        200: {
-          type: "object",
-          properties: {
-            status: { type: "string" },
-            timestamp: { type: "string" },
+  app.get(
+    "/health",
+    {
+      schema: {
+        tags: ["system"],
+        summary: "Health check",
+        response: {
+          200: {
+            type: "object",
+            properties: {
+              status: { type: "string" },
+              timestamp: { type: "string" },
+            },
           },
         },
       },
     },
-  }, async () => ({
-    status: "ok",
-    timestamp: new Date().toISOString(),
-  }));
+    async () => ({
+      status: "ok",
+      timestamp: new Date().toISOString(),
+    }),
+  );
 
   // --- Route modules (all under /api prefix) ---
-  await app.register(async (api) => {
-    await api.register(authRoutes);
-    await api.register(agentRoutes);
-    await api.register(taskRoutes);
-    await api.register(learningRoutes);
-    await api.register(ruleRoutes);
-    await api.register(skillsRoutes);
-    await api.register(projectRoutes);
-    await api.register(contextNotesRoutes);
-  }, { prefix: "/api" });
+  await app.register(
+    async (api) => {
+      await api.register(authRoutes);
+      await api.register(agentRoutes);
+      await api.register(taskRoutes);
+      await api.register(learningRoutes);
+      await api.register(ruleRoutes);
+      await api.register(skillsRoutes);
+      await api.register(projectRoutes);
+      await api.register(contextNotesRoutes);
+    },
+    { prefix: "/api" },
+  );
 
   return app;
 }

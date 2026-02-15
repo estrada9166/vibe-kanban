@@ -3,10 +3,31 @@ import { type Kysely, sql } from "kysely";
 import type { FastifyInstance } from "fastify";
 import type { Database } from "../../db/types.js";
 import { AppError } from "../../shared/errors.js";
-import { parsePagination, buildPaginationMeta, type PaginationMeta } from "../../shared/pagination.js";
-import { toMatrix, parseFields, applyFieldSelection, applyTruncation, type MatrixData, type MatrixOptions } from "../../shared/matrix-response.js";
-import { DEFAULT_AGENT_PERMISSIONS, type AgentPermission } from "../../plugins/auth.js";
-import type { CreateAgentInput, UpdateAgentInput, ListAgentsQuery, SpawnAgentInput } from "./agents.schema.js";
+import {
+  parsePagination,
+  buildPaginationMeta,
+  escapeLike,
+  type PaginationMeta,
+} from "../../shared/pagination.js";
+import {
+  toMatrix,
+  parseFields,
+  applyFieldSelection,
+  applyTruncation,
+  type MatrixData,
+  type MatrixOptions,
+} from "../../shared/matrix-response.js";
+import {
+  AGENT_PERMISSIONS,
+  DEFAULT_AGENT_PERMISSIONS,
+  type AgentPermission,
+} from "../../plugins/auth.js";
+import type {
+  CreateAgentInput,
+  UpdateAgentInput,
+  ListAgentsQuery,
+  SpawnAgentInput,
+} from "./agents.schema.js";
 
 export interface AgentRow {
   id: string;
@@ -87,11 +108,17 @@ export interface SpawnedAgentRuntime {
 export class AgentService {
   private app: FastifyInstance | null;
 
-  constructor(private db: Kysely<Database>, app?: FastifyInstance) {
+  constructor(
+    private db: Kysely<Database>,
+    app?: FastifyInstance,
+  ) {
     this.app = app ?? null;
   }
 
-  private async verifyProjectOwnership(projectId: string, userId: string): Promise<void> {
+  private async verifyProjectOwnership(
+    projectId: string,
+    userId: string,
+  ): Promise<void> {
     const project = await this.db
       .selectFrom("projects")
       .select(["id", "owner_id"])
@@ -148,14 +175,21 @@ export class AgentService {
     return agent as unknown as AgentRow;
   }
 
-  async list(filters: ListAgentsQuery, userId: string): Promise<{ data: AgentsListData; meta: PaginationMeta }> {
+  async list(
+    filters: ListAgentsQuery,
+    userId: string,
+  ): Promise<{ data: AgentsListData; meta: PaginationMeta }> {
     const { offset, limit, page, perPage } = parsePagination(filters);
     const format = filters.format || "objects";
 
-    let query = this.db.selectFrom("agents").selectAll().where("created_by", "=", userId);
-    let countQuery = this.db.selectFrom("agents").select(
-      this.db.fn.countAll().as("count")
-    ).where("created_by", "=", userId);
+    let query = this.db
+      .selectFrom("agents")
+      .selectAll()
+      .where("created_by", "=", userId);
+    let countQuery = this.db
+      .selectFrom("agents")
+      .select(this.db.fn.countAll().as("count"))
+      .where("created_by", "=", userId);
 
     if (filters.category) {
       query = query.where("category", "=", filters.category);
@@ -163,20 +197,20 @@ export class AgentService {
     }
 
     if (filters.search) {
-      const search = `%${filters.search}%`;
+      const search = `%${escapeLike(filters.search)}%`;
       query = query.where((eb) =>
         eb.or([
           eb("name", "ilike", search),
           eb("display_name", "ilike", search),
           eb("description", "ilike", search),
-        ])
+        ]),
       );
       countQuery = countQuery.where((eb) =>
         eb.or([
           eb("name", "ilike", search),
           eb("display_name", "ilike", search),
           eb("description", "ilike", search),
-        ])
+        ]),
       );
     }
 
@@ -189,7 +223,9 @@ export class AgentService {
 
     const items = rows as unknown as AgentRow[];
     const selectedFields = parseFields(filters.fields, AGENT_COLUMNS);
-    const truncateLen = filters.truncate ? parseInt(filters.truncate, 10) : undefined;
+    const truncateLen = filters.truncate
+      ? parseInt(filters.truncate, 10)
+      : undefined;
 
     let data: AgentsListData;
     if (format === "matrix") {
@@ -198,7 +234,11 @@ export class AgentService {
         shortColumns: filters.short_columns === "true",
         truncate: truncateLen,
       };
-      data = toMatrix(items as unknown as Record<string, unknown>[], AGENT_COLUMNS, matrixOpts);
+      data = toMatrix(
+        items as unknown as Record<string, unknown>[],
+        AGENT_COLUMNS,
+        matrixOpts,
+      );
     } else {
       let result = items as unknown as Record<string, unknown>[];
       result = applyFieldSelection(result, selectedFields);
@@ -233,7 +273,11 @@ export class AgentService {
     return agent as unknown as AgentRow;
   }
 
-  async update(id: string, input: UpdateAgentInput, userId: string): Promise<AgentRow> {
+  async update(
+    id: string,
+    input: UpdateAgentInput,
+    userId: string,
+  ): Promise<AgentRow> {
     const agent = await this.getById(id, userId);
 
     // Only the creator can update.
@@ -243,14 +287,20 @@ export class AgentService {
 
     const updateData: Record<string, unknown> = {};
     if (input.name !== undefined) updateData.name = input.name;
-    if (input.display_name !== undefined) updateData.display_name = input.display_name;
-    if (input.description !== undefined) updateData.description = input.description;
-    if (input.system_prompt !== undefined) updateData.system_prompt = input.system_prompt;
-    if (input.capabilities !== undefined) updateData.capabilities = JSON.stringify(input.capabilities);
-    if (input.default_role !== undefined) updateData.default_role = input.default_role;
+    if (input.display_name !== undefined)
+      updateData.display_name = input.display_name;
+    if (input.description !== undefined)
+      updateData.description = input.description;
+    if (input.system_prompt !== undefined)
+      updateData.system_prompt = input.system_prompt;
+    if (input.capabilities !== undefined)
+      updateData.capabilities = JSON.stringify(input.capabilities);
+    if (input.default_role !== undefined)
+      updateData.default_role = input.default_role;
     if (input.category !== undefined) updateData.category = input.category;
     if (input.is_public !== undefined) updateData.is_public = input.is_public;
-    if (input.metadata !== undefined) updateData.metadata = JSON.stringify(input.metadata);
+    if (input.metadata !== undefined)
+      updateData.metadata = JSON.stringify(input.metadata);
     updateData.updated_at = sql`now()`;
 
     const updated = await this.db
@@ -277,7 +327,9 @@ export class AgentService {
     const source = await this.getById(id, userId);
 
     if (!source.is_public && source.created_by !== userId) {
-      throw AppError.forbidden("You can only pull public agents or your own agents");
+      throw AppError.forbidden(
+        "You can only pull public agents or your own agents",
+      );
     }
 
     // Auto-suffix name if an agent with this name already exists globally
@@ -327,20 +379,40 @@ export class AgentService {
     return copy as unknown as AgentRow;
   }
 
-  async gallery(): Promise<AgentRow[]> {
+  async gallery(): Promise<Omit<AgentRow, "system_prompt">[]> {
     const data = await this.db
       .selectFrom("agents")
-      .selectAll()
+      .select([
+        "id",
+        "name",
+        "display_name",
+        "description",
+        "capabilities",
+        "default_role",
+        "category",
+        "is_public",
+        "created_by",
+        "usage_count",
+        "metadata",
+        "created_at",
+        "updated_at",
+      ])
       .where("is_public", "=", true)
       .orderBy("usage_count", "desc")
       .execute();
 
-    return data as unknown as AgentRow[];
+    return data as unknown as Omit<AgentRow, "system_prompt">[];
   }
 
-  async spawnRuntime(id: string, input: SpawnAgentInput, userId: string): Promise<SpawnedAgentRuntime> {
+  async spawnRuntime(
+    id: string,
+    input: SpawnAgentInput,
+    userId: string,
+  ): Promise<SpawnedAgentRuntime> {
     if (!this.app) {
-      throw AppError.badRequest("Agent service requires app instance for token generation");
+      throw AppError.badRequest(
+        "Agent service requires app instance for token generation",
+      );
     }
 
     await this.verifyProjectOwnership(input.project_id, userId);
@@ -349,7 +421,8 @@ export class AgentService {
     const role = input.role_override || source.default_role;
 
     const baseIdentity = this.normalizeIdentity(
-      input.instance_name || `${source.name}-${Math.random().toString(36).slice(2, 6)}`
+      input.instance_name ||
+        `${source.name}-${Math.random().toString(36).slice(2, 6)}`,
     );
     if (!baseIdentity) {
       throw AppError.badRequest("Could not generate a valid agent identity", {
@@ -377,10 +450,20 @@ export class AgentService {
       .where("id", "=", source.id)
       .execute();
 
-    // Determine permissions
-    const permissions: string[] = input.permissions && input.permissions.length > 0
-      ? input.permissions
-      : [...DEFAULT_AGENT_PERMISSIONS];
+    // Determine permissions — validate against known set
+    const validPermissions = new Set(AGENT_PERMISSIONS as readonly string[]);
+    if (input.permissions && input.permissions.length > 0) {
+      const invalid = input.permissions.filter((p) => !validPermissions.has(p));
+      if (invalid.length > 0) {
+        throw AppError.badRequest(
+          `Invalid permissions: ${invalid.join(", ")}. Valid: ${[...validPermissions].join(", ")}`,
+        );
+      }
+    }
+    const permissions: string[] =
+      input.permissions && input.permissions.length > 0
+        ? input.permissions
+        : [...DEFAULT_AGENT_PERMISSIONS];
 
     // Calculate expiry (default 24h, max 30 days = 720h)
     const expiresInHours = Math.min(input.expires_in_hours ?? 24, 720);
@@ -416,7 +499,7 @@ export class AgentService {
           permissions,
         },
       },
-      { expiresIn: `${expiresInHours}h` }
+      { expiresIn: `${expiresInHours}h` },
     );
 
     // Store SHA-256 hash for revocation checks
@@ -452,17 +535,21 @@ export class AgentService {
             agent_identity: agentIdentity,
           },
         },
-        ready_tasks_endpoint:
-          `/api/tasks?project_id=${input.project_id}&status=READY&view=agent&format=matrix${roleQuery}`,
+        ready_tasks_endpoint: `/api/tasks?project_id=${input.project_id}&status=READY&view=agent&format=matrix${roleQuery}`,
       },
     };
   }
 
-  async listAgentTokens(agentId: string, userId: string): Promise<AgentTokenRow[]> {
+  async listAgentTokens(
+    agentId: string,
+    userId: string,
+  ): Promise<AgentTokenRow[]> {
     // Verify ownership
     const agent = await this.getById(agentId, userId);
     if (agent.created_by !== userId) {
-      throw AppError.forbidden("You can only view tokens for agents you created");
+      throw AppError.forbidden(
+        "You can only view tokens for agents you created",
+      );
     }
 
     const tokens = await this.db
@@ -487,11 +574,17 @@ export class AgentService {
     return tokens as unknown as AgentTokenRow[];
   }
 
-  async revokeAgentToken(agentId: string, tokenId: string, userId: string): Promise<void> {
+  async revokeAgentToken(
+    agentId: string,
+    tokenId: string,
+    userId: string,
+  ): Promise<void> {
     // Verify ownership
     const agent = await this.getById(agentId, userId);
     if (agent.created_by !== userId) {
-      throw AppError.forbidden("You can only revoke tokens for agents you created");
+      throw AppError.forbidden(
+        "You can only revoke tokens for agents you created",
+      );
     }
 
     const token = await this.db

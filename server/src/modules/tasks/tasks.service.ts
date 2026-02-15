@@ -2,8 +2,20 @@ import { type FastifyBaseLogger } from "fastify";
 import { type Kysely, sql } from "kysely";
 import type { Database } from "../../db/types.js";
 import { AppError } from "../../shared/errors.js";
-import { toMatrix, parseFields, applyFieldSelection, applyTruncation, type MatrixData, type MatrixOptions } from "../../shared/matrix-response.js";
-import { parsePagination, buildPaginationMeta, type PaginationMeta } from "../../shared/pagination.js";
+import {
+  toMatrix,
+  parseFields,
+  applyFieldSelection,
+  applyTruncation,
+  type MatrixData,
+  type MatrixOptions,
+} from "../../shared/matrix-response.js";
+import {
+  parsePagination,
+  buildPaginationMeta,
+  escapeLike,
+  type PaginationMeta,
+} from "../../shared/pagination.js";
 import type { JwtUser } from "../../plugins/auth.js";
 import type { LockManager } from "../../plugins/lock-manager.js";
 import type {
@@ -180,10 +192,13 @@ export class TaskService {
     private db: Kysely<Database>,
     private lockManager: LockManager,
     private logger: FastifyBaseLogger,
-    private options: TaskServiceOptions
+    private options: TaskServiceOptions,
   ) {}
 
-  private async verifyProjectOwnership(projectId: string, userId: string): Promise<void> {
+  private async verifyProjectOwnership(
+    projectId: string,
+    userId: string,
+  ): Promise<void> {
     const project = await this.db
       .selectFrom("projects")
       .select(["id", "owner_id"])
@@ -204,7 +219,10 @@ export class TaskService {
     return input?.trim() || user.username;
   }
 
-  async createTasks(input: CreateTasksInput, user: JwtUser): Promise<TaskRow[]> {
+  async createTasks(
+    input: CreateTasksInput,
+    user: JwtUser,
+  ): Promise<TaskRow[]> {
     await this.verifyProjectOwnership(input.project_id, user.id);
 
     return this.db.transaction().execute(async (trx) => {
@@ -236,7 +254,8 @@ export class TaskService {
       // Step 2: Resolve dependencies and insert
       for (let i = 0; i < input.tasks.length; i++) {
         const taskInput = input.tasks[i];
-        if (!taskInput.depends_on || taskInput.depends_on.length === 0) continue;
+        if (!taskInput.depends_on || taskInput.depends_on.length === 0)
+          continue;
 
         const resolvedDeps: string[] = [];
 
@@ -245,15 +264,21 @@ export class TaskService {
           if (match) {
             const index = parseInt(match[1], 10);
             if (index < 0 || index >= createdTasks.length) {
-              throw AppError.badRequest(`Invalid dependency index {{${index}}} in task "${taskInput.title}"`, {
-                task_index: i,
-                dependency: dep,
-              });
+              throw AppError.badRequest(
+                `Invalid dependency index {{${index}}} in task "${taskInput.title}"`,
+                {
+                  task_index: i,
+                  dependency: dep,
+                },
+              );
             }
             if (index === i) {
-              throw AppError.badRequest(`Task "${taskInput.title}" cannot depend on itself`, {
-                task_index: i,
-              });
+              throw AppError.badRequest(
+                `Task "${taskInput.title}" cannot depend on itself`,
+                {
+                  task_index: i,
+                },
+              );
             }
             resolvedDeps.push(createdTasks[index].id);
           } else {
@@ -270,10 +295,13 @@ export class TaskService {
               });
             }
             if (exists.project_id !== input.project_id) {
-              throw AppError.badRequest(`Dependency task ${dep} must belong to the same project`, {
-                task_index: i,
-                dependency: dep,
-              });
+              throw AppError.badRequest(
+                `Dependency task ${dep} must belong to the same project`,
+                {
+                  task_index: i,
+                  dependency: dep,
+                },
+              );
             }
             resolvedDeps.push(dep);
           }
@@ -298,12 +326,17 @@ export class TaskService {
     });
   }
 
-  private detectCycles(createdTasks: TaskRow[], currentIndex: number, newDeps: string[]): void {
+  private detectCycles(
+    createdTasks: TaskRow[],
+    currentIndex: number,
+    newDeps: string[],
+  ): void {
     const adjMap = new Map<string, string[]>();
 
     for (let i = 0; i < createdTasks.length; i++) {
       const taskId = createdTasks[i].id;
-      const deps = i === currentIndex ? newDeps : (createdTasks[i].depends_on || []);
+      const deps =
+        i === currentIndex ? newDeps : createdTasks[i].depends_on || [];
       adjMap.set(taskId, deps);
     }
 
@@ -328,9 +361,12 @@ export class TaskService {
 
     for (const taskId of adjMap.keys()) {
       if (hasCycle(taskId)) {
-        throw AppError.unprocessable("Circular dependency detected in task batch", {
-          task_index: currentIndex,
-        });
+        throw AppError.unprocessable(
+          "Circular dependency detected in task batch",
+          {
+            task_index: currentIndex,
+          },
+        );
       }
     }
   }
@@ -372,7 +408,10 @@ export class TaskService {
     return tasks;
   }
 
-  async getLatestUpdateTime(projectId: string, userId: string): Promise<Date | null> {
+  async getLatestUpdateTime(
+    projectId: string,
+    userId: string,
+  ): Promise<Date | null> {
     await this.verifyProjectOwnership(projectId, userId);
 
     const result = await this.db
@@ -385,7 +424,10 @@ export class TaskService {
     return new Date(result.latest as unknown as string);
   }
 
-  async list(filters: ListTasksQuery, userId: string): Promise<{ data: TaskListData; meta: PaginationMeta }> {
+  async list(
+    filters: ListTasksQuery,
+    userId: string,
+  ): Promise<{ data: TaskListData; meta: PaginationMeta }> {
     await this.verifyProjectOwnership(filters.project_id, userId);
 
     const { offset, limit, page, perPage } = parsePagination(filters);
@@ -394,14 +436,19 @@ export class TaskService {
     const view = filters.view || "full";
     const format = filters.format || "objects";
 
-    let query = this.db.selectFrom("tasks").selectAll().where("project_id", "=", filters.project_id);
+    let query = this.db
+      .selectFrom("tasks")
+      .selectAll()
+      .where("project_id", "=", filters.project_id);
     let countQuery = this.db
       .selectFrom("tasks")
       .select(this.db.fn.countAll().as("count"))
       .where("project_id", "=", filters.project_id);
 
     if (filters.status) {
-      const rawStatuses = Array.isArray(filters.status) ? filters.status : [filters.status];
+      const rawStatuses = Array.isArray(filters.status)
+        ? filters.status
+        : [filters.status];
       const statuses = rawStatuses
         .flatMap((value) => value.split(","))
         .map((s) => s.trim())
@@ -446,7 +493,7 @@ export class TaskService {
     }
 
     if (filters.search) {
-      const search = `%${filters.search}%`;
+      const search = `%${escapeLike(filters.search)}%`;
       query = query.where((eb) =>
         eb.or([
           eb("title", "ilike", search),
@@ -454,7 +501,7 @@ export class TaskService {
           eb("summary", "ilike", search),
           eb("role", "ilike", search),
           eb("agent", "ilike", search),
-        ])
+        ]),
       );
       countQuery = countQuery.where((eb) =>
         eb.or([
@@ -463,7 +510,7 @@ export class TaskService {
           eb("summary", "ilike", search),
           eb("role", "ilike", search),
           eb("agent", "ilike", search),
-        ])
+        ]),
       );
     }
 
@@ -475,13 +522,14 @@ export class TaskService {
       .execute();
 
     const taskIds = tasks.map((t) => t.id);
-    const deps = taskIds.length > 0
-      ? await this.db
-          .selectFrom("task_dependencies")
-          .selectAll()
-          .where("task_id", "in", taskIds)
-          .execute()
-      : [];
+    const deps =
+      taskIds.length > 0
+        ? await this.db
+            .selectFrom("task_dependencies")
+            .selectAll()
+            .where("task_id", "in", taskIds)
+            .execute()
+        : [];
 
     const depsMap = new Map<string, string[]>();
     for (const dep of deps) {
@@ -497,7 +545,9 @@ export class TaskService {
     const objects = this.toView(fullData, view);
     const viewColumns = TASK_VIEW_COLUMNS[view];
     const selectedFields = parseFields(filters.fields, viewColumns);
-    const truncateLen = filters.truncate ? parseInt(filters.truncate, 10) : undefined;
+    const truncateLen = filters.truncate
+      ? parseInt(filters.truncate, 10)
+      : undefined;
 
     let data: TaskListData;
     if (format === "matrix") {
@@ -506,7 +556,11 @@ export class TaskService {
         shortColumns: filters.short_columns === "true",
         truncate: truncateLen,
       };
-      data = toMatrix(objects as unknown as Record<string, unknown>[], viewColumns, matrixOpts);
+      data = toMatrix(
+        objects as unknown as Record<string, unknown>[],
+        viewColumns,
+        matrixOpts,
+      );
     } else {
       let result = objects as unknown as Record<string, unknown>[];
       result = applyFieldSelection(result, selectedFields);
@@ -572,11 +626,16 @@ export class TaskService {
       depends_on: deps.map((dep) => dep.id),
       blocked_by: blockedBy,
       blocks,
-      conversation_summaries: conversationSummaries as unknown as TaskRow["conversation_summaries"],
+      conversation_summaries:
+        conversationSummaries as unknown as TaskRow["conversation_summaries"],
     } as unknown as TaskRow;
   }
 
-  async update(id: string, input: UpdateTaskInput, user: JwtUser): Promise<TaskRow> {
+  async update(
+    id: string,
+    input: UpdateTaskInput,
+    user: JwtUser,
+  ): Promise<TaskRow> {
     const task = await this.db
       .selectFrom("tasks")
       .selectAll()
@@ -589,27 +648,39 @@ export class TaskService {
 
     await this.verifyProjectOwnership(task.project_id, user.id);
 
-    if (task.agent && task.agent !== user.username && task.created_by !== user.id) {
-      throw AppError.forbidden("Only the claiming agent or task creator can modify this task");
+    if (
+      task.agent &&
+      task.agent !== user.username &&
+      task.created_by !== user.id
+    ) {
+      throw AppError.forbidden(
+        "Only the claiming agent or task creator can modify this task",
+      );
     }
 
     if (input.status === "IN_PROGRESS" && !task.agent && !input.agent) {
-      throw AppError.badRequest("Cannot set status to IN_PROGRESS without an assigned agent");
+      throw AppError.badRequest(
+        "Cannot set status to IN_PROGRESS without an assigned agent",
+      );
     }
 
     const updateData: Record<string, unknown> = {};
     if (input.title !== undefined) updateData.title = input.title;
-    if (input.description !== undefined) updateData.description = input.description;
+    if (input.description !== undefined)
+      updateData.description = input.description;
     if (input.status !== undefined) updateData.status = input.status;
     if (input.priority !== undefined) updateData.priority = input.priority;
     if (input.agent !== undefined) updateData.agent = input.agent;
     if (input.role !== undefined) updateData.role = input.role;
     if (input.tags !== undefined) updateData.tags = JSON.stringify(input.tags);
     if (input.owns !== undefined) updateData.owns = JSON.stringify(input.owns);
-    if (input.exit_criteria !== undefined) updateData.exit_criteria = input.exit_criteria;
-    if (input.test_steps !== undefined) updateData.test_steps = input.test_steps;
+    if (input.exit_criteria !== undefined)
+      updateData.exit_criteria = input.exit_criteria;
+    if (input.test_steps !== undefined)
+      updateData.test_steps = input.test_steps;
     if (input.summary !== undefined) updateData.summary = input.summary;
-    if (input.metadata !== undefined) updateData.metadata = JSON.stringify(input.metadata);
+    if (input.metadata !== undefined)
+      updateData.metadata = JSON.stringify(input.metadata);
 
     if (input.status === "DONE") {
       updateData.completed_at = sql`now()`;
@@ -627,7 +698,10 @@ export class TaskService {
     return this.getById(updated.id, user.id);
   }
 
-  private async claimUnsafe(id: string, agentIdentity: string): Promise<TaskRow> {
+  private async claimUnsafe(
+    id: string,
+    agentIdentity: string,
+  ): Promise<TaskRow> {
     const blockers = await this.db
       .selectFrom("task_dependencies")
       .innerJoin("tasks", "tasks.id", "task_dependencies.depends_on_id")
@@ -665,14 +739,20 @@ export class TaskService {
       if (!exists) {
         throw AppError.notFound("Task");
       }
-      throw AppError.conflict("Task is already claimed", { agent: exists.agent });
+      throw AppError.conflict("Task is already claimed", {
+        agent: exists.agent,
+      });
     }
 
     this.logger.info({ taskId: id, agentIdentity }, "Task claimed");
     return this.getById(result[0].id);
   }
 
-  async claim(id: string, user: JwtUser, input: ClaimTaskInput): Promise<TaskRow> {
+  async claim(
+    id: string,
+    user: JwtUser,
+    input: ClaimTaskInput,
+  ): Promise<TaskRow> {
     const task = await this.db
       .selectFrom("tasks")
       .select(["project_id"])
@@ -692,11 +772,14 @@ export class TaskService {
         ttlMs: this.options.claimLockTtlMs,
         waitTimeoutMs: this.options.claimLockWaitMs,
       },
-      async () => this.claimUnsafe(id, agentIdentity)
+      async () => this.claimUnsafe(id, agentIdentity),
     );
   }
 
-  private async findReadyCandidates(projectId: string, role?: string): Promise<{ id: string }[]> {
+  private async findReadyCandidates(
+    projectId: string,
+    role?: string,
+  ): Promise<{ id: string }[]> {
     let query = this.db
       .selectFrom("tasks as t")
       .select(["t.id"])
@@ -711,9 +794,9 @@ export class TaskService {
               .innerJoin("tasks as dep", "dep.id", "td.depends_on_id")
               .select("td.id")
               .whereRef("td.task_id", "=", "t.id")
-              .where("dep.status", "!=", "DONE")
-          )
-        )
+              .where("dep.status", "!=", "DONE"),
+          ),
+        ),
       );
 
     if (role) {
@@ -727,7 +810,10 @@ export class TaskService {
       .execute();
   }
 
-  async claimNextReady(input: ClaimNextTaskInput, user: JwtUser): Promise<ClaimNextReadyResult> {
+  async claimNextReady(
+    input: ClaimNextTaskInput,
+    user: JwtUser,
+  ): Promise<ClaimNextReadyResult> {
     await this.verifyProjectOwnership(input.project_id, user.id);
     const agentIdentity = this.resolveAgentIdentity(user, input.agent_identity);
     const lockKey = `task-claim-next:${input.project_id}:${input.role || "any"}`;
@@ -739,7 +825,10 @@ export class TaskService {
         waitTimeoutMs: this.options.claimLockWaitMs,
       },
       async () => {
-        const candidates = await this.findReadyCandidates(input.project_id, input.role);
+        const candidates = await this.findReadyCandidates(
+          input.project_id,
+          input.role,
+        );
         if (candidates.length === 0) {
           return { claimed: false, reason: "NO_READY_TASKS", task: null };
         }
@@ -757,11 +846,14 @@ export class TaskService {
         }
 
         return { claimed: false, reason: "NO_UNCLAIMED_TASKS", task: null };
-      }
+      },
     );
   }
 
-  async getAgentDemand(filters: AgentDemandQuery, userId: string): Promise<AgentDemandResponse> {
+  async getAgentDemand(
+    filters: AgentDemandQuery,
+    userId: string,
+  ): Promise<AgentDemandResponse> {
     await this.verifyProjectOwnership(filters.project_id, userId);
 
     const rows = await this.db
@@ -771,7 +863,15 @@ export class TaskService {
       .where("status", "in", ["READY", "BACKLOG", "IN_PROGRESS"])
       .execute();
 
-    const roleMap = new Map<string, { ready: number; backlog: number; inProgress: number; activeAgents: Set<string> }>();
+    const roleMap = new Map<
+      string,
+      {
+        ready: number;
+        backlog: number;
+        inProgress: number;
+        activeAgents: Set<string>;
+      }
+    >();
 
     for (const row of rows) {
       const roleKey = row.role || "generalist";
@@ -794,7 +894,9 @@ export class TaskService {
     }
 
     const roles: AgentDemandRole[] = [];
-    const orderedRoles = [...roleMap.entries()].sort((a, b) => (b[1].ready + b[1].backlog) - (a[1].ready + a[1].backlog));
+    const orderedRoles = [...roleMap.entries()].sort(
+      (a, b) => b[1].ready + b[1].backlog - (a[1].ready + a[1].backlog),
+    );
 
     for (const [role, counts] of orderedRoles) {
       let templateQuery = this.db
@@ -825,7 +927,8 @@ export class TaskService {
         in_progress_count: counts.inProgress,
         active_agents: activeAgents,
         needed_agents: neededAgents,
-        suggested_agent_templates: templates as AgentDemandRole["suggested_agent_templates"],
+        suggested_agent_templates:
+          templates as AgentDemandRole["suggested_agent_templates"],
       });
     }
 
@@ -836,7 +939,7 @@ export class TaskService {
         acc.in_progress += role.in_progress_count;
         return acc;
       },
-      { ready: 0, backlog: 0, in_progress: 0 }
+      { ready: 0, backlog: 0, in_progress: 0 },
     );
 
     return {
@@ -861,8 +964,12 @@ export class TaskService {
       throw AppError.notFound("Task");
     }
 
+    await this.verifyProjectOwnership(task.project_id, user.id);
+
     if (task.created_by !== user.id && task.agent !== user.username) {
-      throw AppError.forbidden("Only the task creator or claiming agent can delete this task");
+      throw AppError.forbidden(
+        "Only the task creator or claiming agent can delete this task",
+      );
     }
 
     const dependents = await this.db
@@ -874,15 +981,21 @@ export class TaskService {
       .execute();
 
     if (dependents.length > 0) {
-      throw AppError.unprocessable("Cannot delete task that has active dependents", {
-        dependents,
-      });
+      throw AppError.unprocessable(
+        "Cannot delete task that has active dependents",
+        {
+          dependents,
+        },
+      );
     }
 
     await this.db.deleteFrom("tasks").where("id", "=", id).execute();
   }
 
-  async batchUpdate(input: BatchUpdateTasksInput, user: JwtUser): Promise<TaskRow[]> {
+  async batchUpdate(
+    input: BatchUpdateTasksInput,
+    user: JwtUser,
+  ): Promise<TaskRow[]> {
     await this.verifyProjectOwnership(input.project_id, user.id);
 
     return this.db.transaction().execute(async (trx) => {
@@ -897,26 +1010,41 @@ export class TaskService {
           .executeTakeFirst();
 
         if (!task) {
-          throw AppError.notFound(`Task ${update.id} not found in this project`);
+          throw AppError.notFound(
+            `Task ${update.id} not found in this project`,
+          );
         }
 
-        if (task.agent && task.agent !== user.username && task.created_by !== user.id) {
-          throw AppError.forbidden(`Only the claiming agent or task creator can modify task ${update.id}`);
+        if (
+          task.agent &&
+          task.agent !== user.username &&
+          task.created_by !== user.id
+        ) {
+          throw AppError.forbidden(
+            `Only the claiming agent or task creator can modify task ${update.id}`,
+          );
         }
 
         const updateData: Record<string, unknown> = {};
         if (update.title !== undefined) updateData.title = update.title;
-        if (update.description !== undefined) updateData.description = update.description;
+        if (update.description !== undefined)
+          updateData.description = update.description;
         if (update.status !== undefined) updateData.status = update.status;
-        if (update.priority !== undefined) updateData.priority = update.priority;
+        if (update.priority !== undefined)
+          updateData.priority = update.priority;
         if (update.agent !== undefined) updateData.agent = update.agent;
         if (update.role !== undefined) updateData.role = update.role;
-        if (update.tags !== undefined) updateData.tags = JSON.stringify(update.tags);
-        if (update.owns !== undefined) updateData.owns = JSON.stringify(update.owns);
-        if (update.exit_criteria !== undefined) updateData.exit_criteria = update.exit_criteria;
-        if (update.test_steps !== undefined) updateData.test_steps = update.test_steps;
+        if (update.tags !== undefined)
+          updateData.tags = JSON.stringify(update.tags);
+        if (update.owns !== undefined)
+          updateData.owns = JSON.stringify(update.owns);
+        if (update.exit_criteria !== undefined)
+          updateData.exit_criteria = update.exit_criteria;
+        if (update.test_steps !== undefined)
+          updateData.test_steps = update.test_steps;
         if (update.summary !== undefined) updateData.summary = update.summary;
-        if (update.metadata !== undefined) updateData.metadata = JSON.stringify(update.metadata);
+        if (update.metadata !== undefined)
+          updateData.metadata = JSON.stringify(update.metadata);
 
         if (update.status === "DONE") {
           updateData.completed_at = sql`now()`;
@@ -938,7 +1066,10 @@ export class TaskService {
     });
   }
 
-  async batchDelete(input: BatchDeleteTasksInput, user: JwtUser): Promise<{ deleted: number }> {
+  async batchDelete(
+    input: BatchDeleteTasksInput,
+    user: JwtUser,
+  ): Promise<{ deleted: number }> {
     await this.verifyProjectOwnership(input.project_id, user.id);
 
     return this.db.transaction().execute(async (trx) => {
@@ -955,7 +1086,9 @@ export class TaskService {
         }
 
         if (task.created_by !== user.id && task.agent !== user.username) {
-          throw AppError.forbidden(`Only the task creator or claiming agent can delete task ${taskId}`);
+          throw AppError.forbidden(
+            `Only the task creator or claiming agent can delete task ${taskId}`,
+          );
         }
 
         const dependents = await trx
@@ -967,10 +1100,13 @@ export class TaskService {
           .execute();
 
         if (dependents.length > 0) {
-          throw AppError.unprocessable(`Cannot delete task ${taskId} that has active dependents`, {
-            task_id: taskId,
-            dependents,
-          });
+          throw AppError.unprocessable(
+            `Cannot delete task ${taskId} that has active dependents`,
+            {
+              task_id: taskId,
+              dependents,
+            },
+          );
         }
 
         await trx.deleteFrom("tasks").where("id", "=", taskId).execute();

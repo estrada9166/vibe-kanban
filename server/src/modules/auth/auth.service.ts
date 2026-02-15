@@ -282,7 +282,7 @@ export class AuthService {
       .execute();
 
     // TODO: Replace with actual email delivery
-    this.app.log.info({ userId, email: user.email, verificationToken: newToken }, "Email verification token generated");
+    this.app.log.info({ userId, email: user.email }, "Email verification token generated");
 
     return { sent: true };
   }
@@ -315,7 +315,7 @@ export class AuthService {
       .execute();
 
     // TODO: Replace with actual email delivery
-    this.app.log.info({ userId: user.id, email, resetToken: rawToken }, "Password reset token generated");
+    this.app.log.info({ userId: user.id, email }, "Password reset token generated");
 
     return { message: "If that email exists, a reset link has been sent." };
   }

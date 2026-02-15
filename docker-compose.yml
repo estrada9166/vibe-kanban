@@ -4,13 +4,13 @@ services:
     ports:
       - "5433:5432"
     environment:
-      POSTGRES_USER: vibe
-      POSTGRES_PASSWORD: vibe_dev_password
-      POSTGRES_DB: vibe_kanban
+      POSTGRES_USER: agentic
+      POSTGRES_PASSWORD: agentic_dev_password
+      POSTGRES_DB: agentic_manager
     volumes:
-      - vk_pgdata:/var/lib/postgresql/data
+      - am_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vibe -d vibe_kanban"]
+      test: ["CMD-SHELL", "pg_isready -U agentic -d agentic_manager"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -27,4 +27,4 @@ services:
       retries: 10
 
 volumes:
-  vk_pgdata:
+  am_pgdata:

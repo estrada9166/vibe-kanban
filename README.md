@@ -1,4 +1,4 @@
-# Vibe Kanban
+# Agentic Manager
 
 AI-native Kanban workspace for human + agent teams, optimized for distributed multi-agent execution.
 
@@ -139,7 +139,7 @@ Use the dashboard docs page (`/docs` tab: Prompt Generator):
 2. Copy setup instructions and placement target (for example `AGENTS.md`, `.cursor/rules/...`, `CLAUDE.md`, or system instructions).
 3. Copy the generated prompt.
 4. Start a fresh session and run the startup verification prompt.
-5. Confirm the model responds with `VIBE_KANBAN_PROMPT_ACTIVE` before real work.
+5. Confirm the model responds with `AGENTIC_MANAGER_PROMPT_ACTIVE` before real work.
 6. Follow the runtime lifecycle in the prompt: plan -> ticketize -> claim-next execution -> summarize -> DONE.
 
 ## Security Baseline

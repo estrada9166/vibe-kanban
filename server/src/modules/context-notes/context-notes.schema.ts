@@ -29,6 +29,7 @@ export const listContextNotesQuerySchema = z.object({
   tag: z.union([z.string(), z.array(z.string())]).optional(),
   search: z.string().optional(),
   highlight: z.enum(["true", "false"]).optional(),
+  view: z.enum(["full", "agent"]).optional(),
   page: z.string().optional(),
   per_page: z.string().optional(),
   format: z.enum(["objects", "matrix"]).optional(),

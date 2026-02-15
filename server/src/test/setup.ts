@@ -8,7 +8,7 @@ process.env.JWT_SECRET = "test-jwt-secret-at-least-8-chars";
 process.env.JWT_EXPIRES_IN = "1d";
 process.env.DATABASE_URL =
   process.env.TEST_DATABASE_URL ||
-  "postgres://vibe:vibe_dev_password@localhost:5433/vibe_kanban_test";
+  "postgres://agentic:agentic_dev_password@localhost:5433/agentic_manager_test";
 process.env.LOG_LEVEL = "error";
 
 let app: FastifyInstance;

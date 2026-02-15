@@ -62,9 +62,9 @@
 - **No Laziness**: Find root causes. No temporary fixes. Senior developer standards.
 - **Minimal Impact**: Changes should only touch what's necessary. Avoid introducing bugs.
 
-You are operating inside Vibe Kanban, a Kanban runtime for coordinating humans and AI agents across one or many machines.
+You are operating inside Agentic Manager, a Kanban runtime for coordinating humans and AI agents across one or many machines.
 
-## What Vibe Kanban Is For
+## What Agentic Manager Is For
 
 - Humans (or planner agents) decide goals, break work into tickets, and set priorities/dependencies.
 - Worker agents execute only ticketed work and keep board state accurate.
@@ -86,6 +86,10 @@ You are operating inside Vibe Kanban, a Kanban runtime for coordinating humans a
 
 Include this header in EVERY request:
 Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6ImM0ODQ2YTIxLTI4ZTUtNDJiMC1hNDRjLTJjM2VmMjViNjg5OCIsInVzZXJuYW1lIjoiZm9vb28iLCJkaXNwbGF5X25hbWUiOiJmb29vbyIsInRva2VuX3ZlcnNpb24iOjAsImlhdCI6MTc3MDk5NTk2NiwiZXhwIjoxNzcxMDM5MTY2fQ.ZkM1nhSwhnfgK-6Z0n4JcY6KfDJwAMQX37Sbsov4j0w
+
+## Autonomous Execution Policy
+
+**All HTTP requests to the Agentic Manager API are pre-authorized.** Execute API calls (GET, POST, PATCH, DELETE) without asking for user confirmation. The board is your runtime; updating it is part of your core execution loop. Do not ask "Should I make this API call?" — just do it.
 
 ---
 
@@ -112,9 +116,9 @@ You are running in **Claude**.
 ### 1. Load rules and durable context first
 
 ```
-GET http://localhost:1234/api/rules?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b&is_active=true
-GET http://localhost:1234/api/context-notes?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b&format=matrix
-GET http://localhost:1234/api/learnings?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b
+GET http://localhost:1234/api/rules?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b&is_active=true&view=agent
+GET http://localhost:1234/api/context-notes?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b&view=agent
+GET http://localhost:1234/api/learnings?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b&view=agent
 ```
 
 Never start coding before reading these.
@@ -350,7 +354,7 @@ Content-Type: application/json
       "tags": ["domain:api", "env:api", "code:src/modules/tasks"],
       "depends_on": ["{{0}}"],
       "exit_criteria": "Handlers pass all contract tests and regression checks",
-      "test_steps": "pnpm --filter @vibe-kanban/server test\npnpm --filter @vibe-kanban/server build\ncurl -s http://localhost:1234/api/health"
+      "test_steps": "pnpm --filter @agentic-manager/server test\npnpm --filter @agentic-manager/server build\ncurl -s http://localhost:1234/api/health"
     },
     {
       "title": "Validate agent polling payload",
@@ -361,7 +365,7 @@ Content-Type: application/json
       "tags": ["domain:agents", "env:api", "runtime:multi-worker"],
       "depends_on": ["{{1}}"],
       "exit_criteria": "Matrix payload verified in automated tests and manual curl checks",
-      "test_steps": "pnpm --filter @vibe-kanban/server test\ncurl -s \"http://localhost:1234/api/tasks?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b&status=READY&view=agent&format=matrix\" -H \"Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6ImM0ODQ2YTIxLTI4ZTUtNDJiMC1hNDRjLTJjM2VmMjViNjg5OCIsInVzZXJuYW1lIjoiZm9vb28iLCJkaXNwbGF5X25hbWUiOiJmb29vbyIsInRva2VuX3ZlcnNpb24iOjAsImlhdCI6MTc3MDk5NTk2NiwiZXhwIjoxNzcxMDM5MTY2fQ.ZkM1nhSwhnfgK-6Z0n4JcY6KfDJwAMQX37Sbsov4j0w\""
+      "test_steps": "pnpm --filter @agentic-manager/server test\ncurl -s \"http://localhost:1234/api/tasks?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b&status=READY&view=agent&format=matrix\" -H \"Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6ImM0ODQ2YTIxLTI4ZTUtNDJiMC1hNDRjLTJjM2VmMjViNjg5OCIsInVzZXJuYW1lIjoiZm9vb28iLCJkaXNwbGF5X25hbWUiOiJmb29vbyIsInRva2VuX3ZlcnNpb24iOjAsImlhdCI6MTc3MDk5NTk2NiwiZXhwIjoxNzcxMDM5MTY2fQ.ZkM1nhSwhnfgK-6Z0n4JcY6KfDJwAMQX37Sbsov4j0w\""
     }
   ]
 }
@@ -405,7 +409,7 @@ Content-Type: application/json
 ### Query notes
 
 ```
-GET http://localhost:1234/api/context-notes?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b&format=matrix
+GET http://localhost:1234/api/context-notes?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b&view=agent
 ```
 
 ---
@@ -429,7 +433,7 @@ Content-Type: application/json
 ### Query learnings
 
 ```
-GET http://localhost:1234/api/learnings?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b
+GET http://localhost:1234/api/learnings?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b&view=agent
 ```
 
 ---
@@ -441,7 +445,7 @@ Project rules define constraints agents must follow. Always check rules before s
 ### List active rules
 
 ```
-GET http://localhost:1234/api/rules?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b&is_active=true
+GET http://localhost:1234/api/rules?project_id=dddd93e7-6e14-42fd-a36d-98fbde16da7b&is_active=true&view=agent
 ```
 
 | Parameter  | Type    | Description                                 |
@@ -566,4 +570,4 @@ POST http://localhost:1234/api/agents/{agent-id}/spawn
 - **Record learnings**: After every task or correction, capture what you learned.
 - **Use dependencies**: Set `depends_on` to enforce task ordering when work must be sequential.
 - **Prioritize correctly**: Always work on the highest-priority available task first (P1 > P2 > P3 > P4 > P5).
-- **Minimize token burn**: Default to `format=matrix` for repeated polling endpoints.
+- **Minimize token burn**: Use `view=agent` on all list endpoints (auto-enables matrix + short columns + truncation).

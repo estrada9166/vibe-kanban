@@ -17,7 +17,7 @@ export class ApiError extends Error {
 function getToken(): string | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = localStorage.getItem("vibe-kanban-auth");
+    const raw = localStorage.getItem("agentic-manager-auth");
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     return parsed?.state?.token ?? null;
@@ -48,7 +48,7 @@ async function request<T>(
   }
 
   const headers: Record<string, string> = {
-    "X-Client": "vibe-kanban",
+    "X-Client": "agentic-manager",
   };
 
   if (body) {

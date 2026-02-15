@@ -182,7 +182,7 @@ export default fp(
   async (fastify) => {
     fastify.addHook("onSend", async (request, reply, payload) => {
       // 1. Client override — always return JSON for the frontend
-      if (request.headers["x-client"] === "vibe-kanban") {
+      if (request.headers["x-client"] === "agentic-manager") {
         return payload;
       }
 

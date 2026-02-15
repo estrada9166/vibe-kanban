@@ -15,7 +15,7 @@ export const useProjectStore = create<ProjectState>()(
       setSelectedProjectId: (id) => set({ selectedProjectId: id }),
     }),
     {
-      name: "vibe-kanban-project",
+      name: "agentic-manager-project",
     }
   )
 );

@@ -36,7 +36,7 @@
 ### 1.1 Create the Heroku App
 
 ```bash
-heroku create vibe-kanban-api
+heroku create agentic-manager-api
 ```
 
 ### 1.2 Provision Add-ons
@@ -44,7 +44,7 @@ heroku create vibe-kanban-api
 **PostgreSQL:**
 
 ```bash
-heroku addons:create heroku-postgresql:essential-0 --app vibe-kanban-api
+heroku addons:create heroku-postgresql:essential-0 --app agentic-manager-api
 ```
 
 This automatically sets the `DATABASE_URL` config var.
@@ -52,7 +52,7 @@ This automatically sets the `DATABASE_URL` config var.
 **Redis (Key-Value Store):**
 
 ```bash
-heroku addons:create heroku-redis:mini --app vibe-kanban-api
+heroku addons:create heroku-redis:mini --app agentic-manager-api
 ```
 
 This automatically sets the `REDIS_URL` config var.
@@ -70,7 +70,7 @@ heroku config:set \
   TASK_CLAIM_LOCK_TTL_MS="5000" \
   TASK_CLAIM_LOCK_WAIT_MS="1500" \
   LOG_LEVEL="info" \
-  --app vibe-kanban-api
+  --app agentic-manager-api
 ```
 
 Replace `https://your-client-domain.pages.dev` with your actual Cloudflare Pages URL once deployed.
@@ -98,11 +98,11 @@ release: node dist/db/migrate.js && node dist/db/seed-runner.js
 Since the server lives in the `server/` subdirectory, you need buildpacks that handle the monorepo layout. This configuration is required regardless of which deployment method you choose.
 
 ```bash
-heroku buildpacks:clear --app vibe-kanban-api
-heroku buildpacks:add https://github.com/timanovsky/subdir-heroku-buildpack --app vibe-kanban-api
-heroku buildpacks:add heroku/nodejs --app vibe-kanban-api
+heroku buildpacks:clear --app agentic-manager-api
+heroku buildpacks:add https://github.com/timanovsky/subdir-heroku-buildpack --app agentic-manager-api
+heroku buildpacks:add heroku/nodejs --app agentic-manager-api
 
-heroku config:set PROJECT_PATH=server --app vibe-kanban-api
+heroku config:set PROJECT_PATH=server --app agentic-manager-api
 ```
 
 The subdir buildpack copies `server/` to the build root so the Node.js buildpack can install and build from there.
@@ -134,11 +134,11 @@ GitHub integration gives you automatic deploys on every push to `main` and deplo
 
 #### 1.7.1 Connect the Repository
 
-1. Go to the [Heroku Dashboard](https://dashboard.heroku.com/) and open your `vibe-kanban-api` app
+1. Go to the [Heroku Dashboard](https://dashboard.heroku.com/) and open your `agentic-manager-api` app
 2. Navigate to the **Deploy** tab
 3. Under **Deployment method**, select **GitHub**
 4. Authenticate with GitHub if prompted
-5. Search for your repository (e.g., `your-org/vibe-kanban`) and click **Connect**
+5. Search for your repository (e.g., `your-org/agentic-manager`) and click **Connect**
 
 #### 1.7.2 Enable Automatic Deploys
 
@@ -166,7 +166,7 @@ Enable Review Apps to get a temporary deploy for each pull request:
 
 ```json
 {
-  "name": "vibe-kanban-api",
+  "name": "agentic-manager-api",
   "buildpacks": [
     { "url": "https://github.com/timanovsky/subdir-heroku-buildpack" },
     { "url": "heroku/nodejs" }
@@ -206,10 +206,10 @@ git subtree push --prefix server heroku main
 ### 1.9 Verify
 
 ```bash
-heroku logs --tail --app vibe-kanban-api
+heroku logs --tail --app agentic-manager-api
 
 # Test the health endpoint
-curl https://vibe-kanban-api-<hash>.herokuapp.com/api/health
+curl https://agentic-manager-api-<hash>.herokuapp.com/api/health
 ```
 
 ### 1.10 Heroku Environment Variables Summary
@@ -265,7 +265,7 @@ Add the following environment variable in the Cloudflare Pages settings (**Setti
 
 | Variable              | Value                                              |
 | --------------------- | -------------------------------------------------- |
-| `NEXT_PUBLIC_API_URL` | `https://vibe-kanban-api-<hash>.herokuapp.com`     |
+| `NEXT_PUBLIC_API_URL` | `https://agentic-manager-api-<hash>.herokuapp.com`     |
 
 > Since `NEXT_PUBLIC_*` variables are inlined at **build time** by Next.js, changing this value requires a redeploy.
 
@@ -288,7 +288,7 @@ If you prefer deploying from the command line:
 ```bash
 cd client
 npm install
-NEXT_PUBLIC_API_URL=https://vibe-kanban-api-<hash>.herokuapp.com npx opennextjs-cloudflare build
+NEXT_PUBLIC_API_URL=https://agentic-manager-api-<hash>.herokuapp.com npx opennextjs-cloudflare build
 wrangler deploy
 ```
 
@@ -304,27 +304,27 @@ wrangler deploy
 
 ### CORS Configuration
 
-Once you know your Cloudflare Pages URL (e.g., `https://vibe-kanban-client.pages.dev`), update the Heroku server:
+Once you know your Cloudflare Pages URL (e.g., `https://agentic-manager-client.pages.dev`), update the Heroku server:
 
 ```bash
-heroku config:set CORS_ORIGIN="https://vibe-kanban-client.pages.dev" --app vibe-kanban-api
+heroku config:set CORS_ORIGIN="https://agentic-manager-client.pages.dev" --app agentic-manager-api
 ```
 
 If you also have a custom domain:
 
 ```bash
-heroku config:set CORS_ORIGIN="https://your-domain.com,https://vibe-kanban-client.pages.dev" --app vibe-kanban-api
+heroku config:set CORS_ORIGIN="https://your-domain.com,https://agentic-manager-client.pages.dev" --app agentic-manager-api
 ```
 
 ### Verify End-to-End
 
 1. **Server health:**
    ```bash
-   curl https://vibe-kanban-api-<hash>.herokuapp.com/api/health
+   curl https://agentic-manager-api-<hash>.herokuapp.com/api/health
    ```
 
 2. **API docs:**
-   Visit `https://vibe-kanban-api-<hash>.herokuapp.com/docs`
+   Visit `https://agentic-manager-api-<hash>.herokuapp.com/docs`
 
 3. **Client loads:**
    Visit your Cloudflare Pages URL and confirm it loads and can register/login.
@@ -345,7 +345,7 @@ heroku config:set CORS_ORIGIN="https://your-domain.com,https://vibe-kanban-clien
 ### Heroku: "Application error" on startup
 
 ```bash
-heroku logs --tail --app vibe-kanban-api
+heroku logs --tail --app agentic-manager-api
 ```
 
 Common causes:
@@ -358,7 +358,7 @@ Common causes:
 If you see `SELF_SIGNED_CERT_IN_CHAIN` errors, the `pg` driver needs SSL configured. Add this env var:
 
 ```bash
-heroku config:set PGSSLMODE=no-verify --app vibe-kanban-api
+heroku config:set PGSSLMODE=no-verify --app agentic-manager-api
 ```
 
 Or update the Kysely/pg pool configuration to accept self-signed certs:

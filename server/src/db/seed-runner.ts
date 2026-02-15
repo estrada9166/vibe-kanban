@@ -4,7 +4,7 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-const DATABASE_URL = process.env.DATABASE_URL || "postgresql://vibe:vibe_dev_password@localhost:5433/vibe_kanban";
+const DATABASE_URL = process.env.DATABASE_URL || "postgresql://agentic:agentic_dev_password@localhost:5433/agentic_manager";
 
 async function runSeeds() {
   const isProduction = process.env.NODE_ENV === "production";

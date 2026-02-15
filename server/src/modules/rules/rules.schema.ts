@@ -21,6 +21,7 @@ export const listRulesQuerySchema = z.object({
   category: z.string().optional(),
   severity: z.enum(SEVERITY_LEVELS).optional(),
   is_active: z.enum(["true", "false"]).optional(),
+  view: z.enum(["full", "agent"]).optional(),
   page: z.string().optional(),
   per_page: z.string().optional(),
   format: z.enum(["objects", "matrix"]).optional(),

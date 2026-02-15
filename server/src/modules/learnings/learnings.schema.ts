@@ -15,6 +15,7 @@ export const listLearningsQuerySchema = z.object({
   since: z.string().optional(), // ISO date
   search: z.string().optional(),
   highlight: z.enum(["true", "false"]).optional(),
+  view: z.enum(["full", "agent"]).optional(),
   page: z.string().optional(),
   per_page: z.string().optional(),
   format: z.enum(["objects", "matrix"]).optional(),

@@ -1,4 +1,37 @@
-export const skillsMarkdown = `# Vibe Kanban API — Agent Skills Guide
+export const skillsMarkdown = `# Agentic Manager API — Agent Skills Guide
+
+## How to Use This Guide
+
+This document is the complete operating manual for connecting any LLM to Agentic Manager. There are several ways to get started:
+
+### Dashboard Prompt Generator (Recommended)
+1. Open the Agentic Manager dashboard and go to **Documentation > Prompt Generator**.
+2. Select your LLM product (Codex, Cursor, Claude, ChatGPT, or generic).
+3. Copy the generated prompt — it includes your credentials, project ID, and the full operating model.
+4. Paste it into your LLM's highest-priority instruction area.
+5. Verify with: \`AGENTIC_MANAGER_PROMPT_ACTIVE\`
+
+### Claude Code Skill
+If you're using Claude Code, install the \`agentic-manager\` skill:
+1. Copy the \`skills/agentic-manager/\` directory into your project root.
+2. Claude Code discovers it automatically from the \`skills/\` directory.
+3. Invoke via \`/agentic-manager\` or let Claude Code detect intent automatically.
+4. The skill's \`allowed-tools\` frontmatter pre-authorizes all API calls — no permission prompts.
+
+### Programmatic Fetch
+Fetch this document directly and inject it into any LLM system prompt:
+\`\`\`bash
+curl -s http://localhost:1234/api/skills
+\`\`\`
+Combine with your JWT token and project ID from the auth endpoints below.
+
+### Placement by Product
+- **Codex**: \`AGENTS.md\` or project instructions
+- **Cursor**: \`.cursor/rules/agentic-manager.mdc\`
+- **Claude**: \`CLAUDE.md\` or project instructions
+- **ChatGPT**: Custom GPT instructions or API \`system\` message
+
+---
 
 ## Authentication
 
@@ -46,11 +79,20 @@ Include the JWT token in all authenticated requests:
 Authorization: Bearer eyJhbGciOiJIUzI1NiIs...
 \`\`\`
 
+### Token expiry
+JWT tokens expire after **7 days** by default. Every authenticated response includes an \`X-Token-Expires-At\` header (ISO 8601). Auth endpoints also return \`expires_at\` in the JSON body.
+
+**Recommended agent behavior:**
+1. After login/register, store the \`expires_at\` value alongside the token.
+2. Before each request cycle, check if the token expires within the next **1 hour**.
+3. If expiry is approaching, call \`POST /api/auth/token/regenerate\` (requires the current still-valid token).
+4. If you receive a \`401\` response, fall back to \`POST /api/auth/login\` with credentials.
+
 ---
 
 ## Task Workflow
 
-Vibe Kanban is built for **planner + worker** execution:
+Agentic Manager is built for **planner + worker** execution:
 
 - Planner (human or planner agent) converts goals into executable tickets.
 - Worker agents claim READY tasks, execute one ticket at a time, and keep status/context updated.
@@ -106,7 +148,7 @@ Content-Type: application/json
       "role": "backend-developer",
       "tags": ["domain:data", "env:api", "code:src/db"],
       "exit_criteria": "Schema migrated and validated in local environment",
-      "test_steps": "pnpm --filter @vibe-kanban/server build\\npnpm --filter @vibe-kanban/server test"
+      "test_steps": "pnpm --filter @agentic-manager/server build\\npnpm --filter @agentic-manager/server test"
     },
     {
       "title": "Build API endpoints",
@@ -117,7 +159,7 @@ Content-Type: application/json
       "tags": ["domain:tasks", "env:api", "code:src/modules/tasks"],
       "depends_on": ["{{0}}"],
       "exit_criteria": "Endpoints satisfy contract and dependency checks",
-      "test_steps": "pnpm --filter @vibe-kanban/server test\\ncurl -s http://localhost:1234/health"
+      "test_steps": "pnpm --filter @agentic-manager/server test\\ncurl -s http://localhost:1234/health"
     }
   ]
 }
@@ -247,6 +289,39 @@ DELETE /api/agents/:id
 
 ---
 
+### Context Notes
+
+Store durable context, business logic, implementation details, decisions, and conversation summaries.
+
+#### Note types
+- \`BUSINESS_LOGIC\` — domain rules, constraints, invariants
+- \`DECISION\` — architectural or implementation decisions with rationale
+- \`IMPLEMENTATION_DETAIL\` — technical details, gotchas, patterns
+- \`CONVERSATION_SUMMARY\` — handoff summaries linked to tasks
+
+#### Create a context note
+\`\`\`
+POST /api/context-notes
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "title": "Key business logic",
+  "content": "Enterprise plan customers can bypass batch limits",
+  "note_type": "BUSINESS_LOGIC",
+  "project_id": "uuid",
+  "tags": ["billing", "constraints"]
+}
+\`\`\`
+
+#### Query notes (token-efficient)
+\`\`\`
+GET /api/context-notes?project_id=uuid&view=agent
+Authorization: Bearer <token>
+\`\`\`
+
+---
+
 ### Learnings
 
 Store and retrieve knowledge captured during task execution.
@@ -354,6 +429,12 @@ Error response format:
 }
 \`\`\`
 
+**Recovery behaviors:**
+- **409 on claim**: Another agent claimed the task first. Call \`claim-next\` again to pick the next available task.
+- **422 on claim**: Task has unfinished dependencies. Skip it and try the next one.
+- **401**: Token expired or revoked. Regenerate via \`POST /api/auth/token/regenerate\` or re-login via \`POST /api/auth/login\`.
+- **429**: Rate-limited. Back off for 5-10 seconds, then retry.
+
 ---
 
 ## Best Practices for AI Agents
@@ -372,27 +453,6 @@ Error response format:
 12. **Use matrix responses** (\`view=agent&format=matrix\`) for low-token polling loops
 13. **Use pagination** for large result sets — don't load everything at once
 14. **Handle 409 on claim** gracefully — another agent may have claimed it first
-
----
-
-## Product Setup (Codex, Cursor, Claude, ChatGPT)
-
-Use the generated prompt from the dashboard docs page and place it in the highest-priority instruction layer for your tool:
-
-- **Codex**: project instructions or \`AGENTS.md\`
-- **Cursor**: rule file (for example \`.cursor/rules/vibe-kanban.mdc\`)
-- **Claude**: project instructions or \`CLAUDE.md\`
-- **ChatGPT**: Custom GPT instructions or API \`system\` message
-
-After pasting the prompt, start a new session and run this startup check:
-
-\`\`\`bash
-curl -s "http://localhost:1234/api/tasks?project_id=<project-id>&status=READY&sort_by=priority&sort_order=asc&view=agent&format=matrix" \
-  -H "Authorization: Bearer <token>"
-\`\`\`
-
-Then verify the model has loaded instructions by asking it to respond with:
-\`VIBE_KANBAN_PROMPT_ACTIVE\` and the project ID it will use.
 
 ---
 

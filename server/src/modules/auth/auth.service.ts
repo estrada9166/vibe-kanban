@@ -26,7 +26,7 @@ const RESERVED_USERNAMES = new Set([
   "agent",
   "agents",
   "api",
-  "vibe",
+  "agentic",
 ]);
 
 export interface AuthResult {

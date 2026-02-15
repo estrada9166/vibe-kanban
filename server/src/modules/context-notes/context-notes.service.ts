@@ -40,6 +40,12 @@ const CONTEXT_NOTE_COLUMNS = [
   "updated_at",
 ];
 
+type ContextNoteView = "full" | "agent";
+const CONTEXT_NOTE_VIEW_COLUMNS: Record<ContextNoteView, string[]> = {
+  full: CONTEXT_NOTE_COLUMNS,
+  agent: ["id", "task_id", "title", "note_type", "content", "tags"],
+};
+
 export class ContextNotesService {
   constructor(private db: Kysely<Database>) {}
 
@@ -203,20 +209,27 @@ export class ContextNotesService {
         }));
       }
     }
-    const selectedFields = parseFields(filters.fields, CONTEXT_NOTE_COLUMNS);
-    const truncateLen = filters.truncate ? parseInt(filters.truncate, 10) : undefined;
+    const view: ContextNoteView = (filters.view as ContextNoteView) || "full";
+    const isAgent = view === "agent";
+    const format = isAgent ? (filters.format || "matrix") : (filters.format || "objects");
+    const shortColumns = isAgent ? (filters.short_columns ?? "true") : (filters.short_columns || "false");
+    const truncateDefault = isAgent ? "300" : undefined;
+
+    const viewColumns = CONTEXT_NOTE_VIEW_COLUMNS[view];
+    const selectedFields = parseFields(filters.fields, viewColumns);
+    const truncateLen = filters.truncate ? parseInt(filters.truncate, 10) : (truncateDefault ? parseInt(truncateDefault, 10) : undefined);
 
     let result: ContextNotesData;
-    if (filters.format === "matrix") {
+    if (format === "matrix") {
       const matrixOpts: MatrixOptions = {
         fields: selectedFields,
-        shortColumns: filters.short_columns === "true",
+        shortColumns: shortColumns === "true",
         truncate: truncateLen,
       };
-      result = toMatrix(items as unknown as Record<string, unknown>[], CONTEXT_NOTE_COLUMNS, matrixOpts);
+      result = toMatrix(items as unknown as Record<string, unknown>[], viewColumns, matrixOpts);
     } else {
       let objects = items as unknown as Record<string, unknown>[];
-      objects = applyFieldSelection(objects, selectedFields);
+      objects = applyFieldSelection(objects, selectedFields || viewColumns);
       if (truncateLen) {
         objects = applyTruncation(objects, truncateLen);
       }

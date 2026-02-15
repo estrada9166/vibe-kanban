@@ -10,9 +10,9 @@ import {
 } from "lucide-react";
 
 export const siteConfig = {
-  name: "Vibe Kanban",
+  name: "Agentic Manager",
   description: "AI-native project management for agentic teams",
-  url: "https://vibe-kanban.dev",
+  url: "https://agenticmanager.io",
 };
 
 export interface NavItem {

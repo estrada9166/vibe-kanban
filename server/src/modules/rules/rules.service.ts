@@ -33,6 +33,12 @@ const RULE_COLUMNS = [
   "updated_at",
 ];
 
+type RuleView = "full" | "agent";
+const RULE_VIEW_COLUMNS: Record<RuleView, string[]> = {
+  full: RULE_COLUMNS,
+  agent: ["id", "content", "category", "severity", "is_active"],
+};
+
 export class RuleService {
   constructor(private db: Kysely<Database>) {}
 
@@ -90,20 +96,27 @@ export class RuleService {
       .execute();
 
     const items = rows as unknown as RuleRow[];
-    const selectedFields = parseFields(filters.fields, RULE_COLUMNS);
-    const truncateLen = filters.truncate ? parseInt(filters.truncate, 10) : undefined;
+    const view: RuleView = (filters.view as RuleView) || "full";
+    const isAgent = view === "agent";
+    const effectiveFormat = isAgent ? (format === "objects" && !filters.format ? "matrix" : format) : format;
+    const shortColumns = isAgent ? (filters.short_columns ?? "true") : (filters.short_columns || "false");
+    const truncateDefault = isAgent ? "500" : undefined;
+
+    const viewColumns = RULE_VIEW_COLUMNS[view];
+    const selectedFields = parseFields(filters.fields, viewColumns);
+    const truncateLen = filters.truncate ? parseInt(filters.truncate, 10) : (truncateDefault ? parseInt(truncateDefault, 10) : undefined);
 
     let data: RulesListData;
-    if (format === "matrix") {
+    if (effectiveFormat === "matrix") {
       const matrixOpts: MatrixOptions = {
         fields: selectedFields,
-        shortColumns: filters.short_columns === "true",
+        shortColumns: shortColumns === "true",
         truncate: truncateLen,
       };
-      data = toMatrix(items as unknown as Record<string, unknown>[], RULE_COLUMNS, matrixOpts);
+      data = toMatrix(items as unknown as Record<string, unknown>[], viewColumns, matrixOpts);
     } else {
       let result = items as unknown as Record<string, unknown>[];
-      result = applyFieldSelection(result, selectedFields);
+      result = applyFieldSelection(result, selectedFields || viewColumns);
       if (truncateLen) {
         result = applyTruncation(result, truncateLen);
       }

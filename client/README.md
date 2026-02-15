@@ -1,6 +1,6 @@
-# Vibe Kanban Client
+# Agentic Manager Client
 
-Next.js dashboard for Vibe Kanban with agent-first UX, context memory, and orchestration docs.
+Next.js dashboard for Agentic Manager with agent-first UX, context memory, and orchestration docs.
 
 ## Run
 

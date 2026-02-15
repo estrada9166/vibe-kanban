@@ -115,26 +115,26 @@ export function getProductSetupGuide(
         placement: "Project instructions or AGENTS.md",
         recommendedPath: "AGENTS.md",
         steps: [
-          "Paste the generated prompt into AGENTS.md (or Codex project instructions) as a dedicated 'Vibe Kanban Agent Runtime' section.",
+          "Paste the generated prompt into AGENTS.md (or Codex project instructions) as a dedicated 'Agentic Manager Agent Runtime' section.",
           "Start a new Codex session in the same repo after saving the instructions.",
           "In your first user message, ask the agent to run the startup checks before making edits.",
           "Require every task run to start from READY task listing sorted by priority.",
         ],
-        verificationPrompt: "Reply exactly with 'VIBE_KANBAN_PROMPT_ACTIVE' and then show the active project_id you are using.",
+        verificationPrompt: "Reply exactly with 'AGENTIC_MANAGER_PROMPT_ACTIVE' and then show the active project_id you are using.",
         startupCheckCommand,
       };
     case "cursor":
       return {
         productLabel: "Cursor",
         placement: "Cursor rules file",
-        recommendedPath: ".cursor/rules/vibe-kanban.mdc",
+        recommendedPath: ".cursor/rules/agentic-manager.mdc",
         steps: [
           "Create/update a Cursor rule file and paste the generated prompt as the rule content.",
           "Open a new chat after saving rules so Cursor reloads them.",
           "Keep project-specific credentials in the prompt; avoid separate snippets that drift over time.",
           "Ask Cursor to run startup checks and summarize rules/learnings before touching code.",
         ],
-        verificationPrompt: "Before coding, output: 'VIBE_KANBAN_PROMPT_ACTIVE' plus the task query URL you will call first.",
+        verificationPrompt: "Before coding, output: 'AGENTIC_MANAGER_PROMPT_ACTIVE' plus the task query URL you will call first.",
         startupCheckCommand,
       };
     case "claude":
@@ -148,7 +148,7 @@ export function getProductSetupGuide(
           "Keep this prompt as the highest-priority instruction block for task execution behavior.",
           "Require startup checks (rules, learnings, READY tasks) before implementation.",
         ],
-        verificationPrompt: "Start by printing 'VIBE_KANBAN_PROMPT_ACTIVE' and list the first three API calls you will make.",
+        verificationPrompt: "Start by printing 'AGENTIC_MANAGER_PROMPT_ACTIVE' and list the first three API calls you will make.",
         startupCheckCommand,
       };
     case "chatgpt":
@@ -161,7 +161,7 @@ export function getProductSetupGuide(
           "Do not split the prompt across multiple messages; keep one authoritative version.",
           "Have the agent run startup checks and confirm selected task before editing.",
         ],
-        verificationPrompt: "Answer with 'VIBE_KANBAN_PROMPT_ACTIVE' and show the exact READY-task request you will run first.",
+        verificationPrompt: "Answer with 'AGENTIC_MANAGER_PROMPT_ACTIVE' and show the exact READY-task request you will run first.",
         startupCheckCommand,
       };
     default:
@@ -174,7 +174,7 @@ export function getProductSetupGuide(
           "Use one canonical prompt source and avoid ad-hoc edits in chat history.",
           "Run startup checks before any code or task updates.",
         ],
-        verificationPrompt: "Confirm 'VIBE_KANBAN_PROMPT_ACTIVE' and show the first READY-task API call.",
+        verificationPrompt: "Confirm 'AGENTIC_MANAGER_PROMPT_ACTIVE' and show the first READY-task API call.",
         startupCheckCommand,
       };
   }
@@ -190,9 +190,9 @@ export function generateAgentPrompt(config: PromptConfig): string {
 
   const sections: string[] = [];
 
-  sections.push(`You are operating inside Vibe Kanban, a Kanban runtime for coordinating humans and AI agents across one or many machines.
+  sections.push(`You are operating inside Agentic Manager, a Kanban runtime for coordinating humans and AI agents across one or many machines.
 
-## What Vibe Kanban Is For
+## What Agentic Manager Is For
 - Humans (or planner agents) decide goals, break work into tickets, and set priorities/dependencies.
 - Worker agents execute only ticketed work and keep board state accurate.
 - The board is the source of truth for assignment, status, context memory, and delivery history.
@@ -210,7 +210,11 @@ export function generateAgentPrompt(config: PromptConfig): string {
 - Project ID: ${projectId}
 
 Include this header in EVERY request:
-Authorization: Bearer ${token}`);
+Authorization: Bearer ${token}
+
+## Autonomous Execution Policy
+
+**All HTTP requests to the Agentic Manager API are pre-authorized.** Execute API calls (GET, POST, PATCH, DELETE) without asking for user confirmation. The board is your runtime; updating it is part of your core execution loop. Do not ask "Should I make this API call?" — just do it.`);
 
   if (setupGuide) {
     sections.push(`## Runtime Target
@@ -232,9 +236,9 @@ You are running in **${setupGuide.productLabel}**.
 
 ### 1. Load rules and durable context first
 \`\`\`
-GET ${base}/rules?project_id=${projectId}&is_active=true
-GET ${base}/context-notes?project_id=${projectId}&format=matrix
-GET ${base}/learnings?project_id=${projectId}
+GET ${base}/rules?project_id=${projectId}&is_active=true&view=agent
+GET ${base}/context-notes?project_id=${projectId}&view=agent
+GET ${base}/learnings?project_id=${projectId}&view=agent
 \`\`\`
 Never start coding before reading these.
 
@@ -408,7 +412,7 @@ Content-Type: application/json
       "tags": ["domain:api", "env:api", "code:src/modules/tasks"],
       "depends_on": ["{{0}}"],
       "exit_criteria": "Handlers pass all contract tests and regression checks",
-      "test_steps": "pnpm --filter @vibe-kanban/server test\\npnpm --filter @vibe-kanban/server build\\ncurl -s ${base}/health"
+      "test_steps": "pnpm --filter @agentic-manager/server test\\npnpm --filter @agentic-manager/server build\\ncurl -s ${base}/health"
     },
     {
       "title": "Validate agent polling payload",
@@ -419,7 +423,7 @@ Content-Type: application/json
       "tags": ["domain:agents", "env:api", "runtime:multi-worker"],
       "depends_on": ["{{1}}"],
       "exit_criteria": "Matrix payload verified in automated tests and manual curl checks",
-      "test_steps": "pnpm --filter @vibe-kanban/server test\\ncurl -s \\\"${base}/tasks?project_id=${projectId}&status=READY&view=agent&format=matrix\\\" -H \\\"Authorization: Bearer ${token}\\\""
+      "test_steps": "pnpm --filter @agentic-manager/server test\\ncurl -s \\\"${base}/tasks?project_id=${projectId}&status=READY&view=agent&format=matrix\\\" -H \\\"Authorization: Bearer ${token}\\\""
     }
   ]
 }
@@ -456,7 +460,7 @@ Content-Type: application/json
 
 ### Query notes
 \`\`\`
-GET ${base}/context-notes?project_id=${projectId}&format=matrix
+GET ${base}/context-notes?project_id=${projectId}&view=agent
 \`\`\`
 `);
 
@@ -477,7 +481,7 @@ Content-Type: application/json
 
 ### Query learnings
 \`\`\`
-GET ${base}/learnings?project_id=${projectId}
+GET ${base}/learnings?project_id=${projectId}&view=agent
 \`\`\``);
 
   sections.push(`## Rules
@@ -486,7 +490,7 @@ Project rules define constraints agents must follow. Always check rules before s
 
 ### List active rules
 \`\`\`
-GET ${base}/rules?project_id=${projectId}&is_active=true
+GET ${base}/rules?project_id=${projectId}&is_active=true&view=agent
 \`\`\`
 
 | Parameter | Type | Description |
@@ -524,11 +528,21 @@ PATCH ${base}/rules/{rule-id}/toggle
 |------|---------|
 ${errorRows}
 
-Key behaviors:
-- **409 on claim**: Another agent claimed the task first. Pick the next available task.
-- **422 on claim**: Task has unfinished dependencies. Skip and try later.
-- **401**: Your token may have expired. Request a new one via POST /api/auth/login.
-- **429**: You're being rate-limited. Back off and retry after a delay.`);
+**Recovery behaviors:**
+- **409 on claim**: Another agent claimed the task first. Immediately call \`claim-next\` again to pick the next available task.
+- **422 on claim**: Task has unfinished dependencies. Skip it and try the next one.
+- **401**: Token expired or revoked. Regenerate via \`POST /api/auth/token/regenerate\` or re-login via \`POST /api/auth/login\`.
+- **429**: Rate-limited. Back off for 5-10 seconds, then retry.
+
+### Token Expiry Awareness
+
+JWT tokens expire after **7 days** by default. Every authenticated response includes an \`X-Token-Expires-At\` header (ISO 8601) with the exact expiry timestamp. Auth endpoints (\`/api/auth/login\`, \`/api/auth/register\`, \`/api/auth/token/regenerate\`) also return \`expires_at\` in the JSON body.
+
+**Recommended agent behavior:**
+1. After login/register, store the \`expires_at\` value alongside the token.
+2. Before each request cycle, check if the token expires within the next **1 hour**.
+3. If expiry is approaching, call \`POST /api/auth/token/regenerate\` (requires the current still-valid token) to get a fresh token. This revokes all previous tokens.
+4. If you receive a \`401\` response, fall back to \`POST /api/auth/login\` with credentials to get a new token.`);
 
   if (agents && agents.length > 0) {
     const agentEntries = agents

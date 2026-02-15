@@ -7,7 +7,7 @@ const envSchema = z.object({
   DATABASE_URL: z
     .string()
     .url()
-    .default("postgres://vibe:vibe_dev_password@localhost:5433/vibe_kanban"),
+    .default("postgres://agentic:agentic_dev_password@localhost:5433/agentic_manager"),
   JWT_SECRET: z.string().min(8, "JWT_SECRET must be at least 8 characters"),
   JWT_EXPIRES_IN: z.string().default("7d"),
   PORT: z.coerce.number().int().positive().default(1234),

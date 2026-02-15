@@ -1,6 +1,6 @@
-# Vibe Kanban Server
+# Agentic Manager Server
 
-Fastify API for Vibe Kanban with Redis-backed claim locking and agent-first orchestration endpoints.
+Fastify API for Agentic Manager with Redis-backed claim locking and agent-first orchestration endpoints.
 
 ## Run
 

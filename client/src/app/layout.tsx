@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Vibe Kanban",
-    template: "%s | Vibe Kanban",
+    default: "Agentic Manager",
+    template: "%s | Agentic Manager",
   },
   description: "AI-native project management for agentic teams",
 };

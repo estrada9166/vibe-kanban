@@ -1,4 +1,4 @@
-# Vibe Kanban — Task Tracker
+# Agentic Manager — Task Tracker
 
 ## Improvement Roadmap
 

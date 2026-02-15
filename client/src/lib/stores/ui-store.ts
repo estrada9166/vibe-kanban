@@ -23,7 +23,7 @@ export const useUIStore = create<UIState>()(
       setViewMode: (mode) => set({ viewMode: mode }),
     }),
     {
-      name: "vibe-kanban-ui",
+      name: "agentic-manager-ui",
       partialize: (state) => ({
         sidebarOpen: state.sidebarOpen,
         viewMode: state.viewMode,

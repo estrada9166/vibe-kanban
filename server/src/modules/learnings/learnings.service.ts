@@ -32,6 +32,12 @@ const LEARNING_COLUMNS = [
   "updated_at",
 ];
 
+type LearningView = "full" | "agent";
+const LEARNING_VIEW_COLUMNS: Record<LearningView, string[]> = {
+  full: LEARNING_COLUMNS,
+  agent: ["id", "content", "tags", "source"],
+};
+
 export class LearningService {
   constructor(private db: Kysely<Database>) {}
 
@@ -139,20 +145,27 @@ export class LearningService {
         }));
       }
     }
-    const selectedFields = parseFields(filters.fields, LEARNING_COLUMNS);
-    const truncateLen = filters.truncate ? parseInt(filters.truncate, 10) : undefined;
+    const view: LearningView = (filters.view as LearningView) || "full";
+    const isAgent = view === "agent";
+    const effectiveFormat = isAgent ? (format === "objects" && !filters.format ? "matrix" : format) : format;
+    const shortColumns = isAgent ? (filters.short_columns ?? "true") : (filters.short_columns || "false");
+    const truncateDefault = isAgent ? "300" : undefined;
+
+    const viewColumns = LEARNING_VIEW_COLUMNS[view];
+    const selectedFields = parseFields(filters.fields, viewColumns);
+    const truncateLen = filters.truncate ? parseInt(filters.truncate, 10) : (truncateDefault ? parseInt(truncateDefault, 10) : undefined);
 
     let data: LearningsListData;
-    if (format === "matrix") {
+    if (effectiveFormat === "matrix") {
       const matrixOpts: MatrixOptions = {
         fields: selectedFields,
-        shortColumns: filters.short_columns === "true",
+        shortColumns: shortColumns === "true",
         truncate: truncateLen,
       };
-      data = toMatrix(items as unknown as Record<string, unknown>[], LEARNING_COLUMNS, matrixOpts);
+      data = toMatrix(items as unknown as Record<string, unknown>[], viewColumns, matrixOpts);
     } else {
       let result = items as unknown as Record<string, unknown>[];
-      result = applyFieldSelection(result, selectedFields);
+      result = applyFieldSelection(result, selectedFields || viewColumns);
       if (truncateLen) {
         result = applyTruncation(result, truncateLen);
       }

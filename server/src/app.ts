@@ -66,7 +66,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(swagger, {
     openapi: {
       info: {
-        title: "Vibe Kanban API",
+        title: "Agentic Manager API",
         description:
           "Project management API designed for AI agent workflows. Manage tasks, agents, learnings, and rules.",
         version: "1.0.0",

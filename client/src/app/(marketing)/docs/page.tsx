@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { CodeBlock } from "@/components/shared/code-block";
+import { CopyButton } from "@/components/shared/copy-button";
 import { PromptGenerator } from "@/components/agents/prompt-generator";
 import {
   API_ENDPOINTS,
@@ -103,7 +104,7 @@ export default function DocsPage() {
         "tags": ["domain:auth", "env:api", "code:src/modules/auth"],
         "depends_on": ["{{0}}"],
         "exit_criteria": "Endpoints pass contract tests and regression checks",
-        "test_steps": "pnpm --filter @vibe-kanban/server test\\npnpm --filter @vibe-kanban/server build\\ncurl -s ${BASE}/health"
+        "test_steps": "pnpm --filter @agentic-manager/server test\\npnpm --filter @agentic-manager/server build\\ncurl -s ${BASE}/health"
       }
     ]
   }'`,
@@ -157,7 +158,7 @@ curl -s -X POST ${BASE}/api/tasks/claim-next \\
       code: `curl -X PATCH ${BASE}/api/tasks/<task-uuid> \\
   -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
-  -d '{ "status": "DONE", "summary": "Implemented JWT auth with bcrypt hashing. Verified with: pnpm --filter @vibe-kanban/server test + curl /health." }'`,
+  -d '{ "status": "DONE", "summary": "Implemented JWT auth with bcrypt hashing. Verified with: pnpm --filter @agentic-manager/server test + curl /health." }'`,
       description: "Before DONE, run the ticket test_steps and include concise verification evidence in summary.",
     },
     {
@@ -259,15 +260,171 @@ curl -X PATCH ${BASE}/api/rules/<rule-uuid>/toggle \\
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
       <h1 className="text-3xl font-bold tracking-tight">Documentation</h1>
       <p className="mt-2 text-muted-foreground">
-        Learn the operating model for Vibe Kanban: plan work, convert plans into tickets, then run distributed agents that claim and execute safely.
+        Learn the operating model for Agentic Manager: plan work, convert plans into tickets, then run distributed agents that claim and execute safely.
       </p>
 
-      <Tabs defaultValue="quickstart" className="mt-8">
+      <Tabs defaultValue="skill-setup" className="mt-8">
         <TabsList>
+          <TabsTrigger value="skill-setup">Skill Setup</TabsTrigger>
           <TabsTrigger value="quickstart">Quick Start</TabsTrigger>
           <TabsTrigger value="api">API Reference</TabsTrigger>
           <TabsTrigger value="prompt-generator">Prompt Generator</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="skill-setup" className="mt-6 space-y-6">
+          <p className="text-sm text-muted-foreground">
+            There are multiple ways to connect an LLM to Agentic Manager depending on your tool.
+            Pick the option that matches your setup.
+          </p>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Option A: Claude Code Skill</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Recommended for Claude Code users. The skill auto-authorizes all API calls — no permission prompts.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Installation</p>
+                <ol className="space-y-1.5 text-sm text-muted-foreground">
+                  <li>1. Copy the <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">skills/agentic-manager/</code> directory into your project root.</li>
+                  <li>2. Claude Code discovers skills from the <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">skills/</code> directory automatically.</li>
+                  <li>3. The <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">allowed-tools</code> frontmatter pre-authorizes curl, jq, and file operations.</li>
+                </ol>
+              </div>
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Invocation</p>
+                <p className="text-sm text-muted-foreground">
+                  Invoke manually or let Claude Code detect intent automatically:
+                </p>
+                <div className="mt-2 flex items-center gap-2">
+                  <code className="flex-1 rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-sm">/agentic-manager</code>
+                  <CopyButton text="/agentic-manager" label="" size="icon" variant="ghost" />
+                </div>
+              </div>
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Skill directory structure</p>
+                <CodeBlock code={`skills/agentic-manager/
+  SKILL.md              # Main skill file (frontmatter + operating guide)
+  references/
+    api-guide.md        # Full API reference with request/response examples
+  scripts/
+    sync-learnings.sh   # Sync learnings from API into SKILL.md`} />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Option B: Prompt Generator</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Works with any LLM. Generates a ready-to-use prompt with your credentials baked in.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <ol className="space-y-1.5 text-sm text-muted-foreground">
+                <li>1. Go to the <strong>Prompt Generator</strong> tab above.</li>
+                <li>2. Select your target LLM product (Codex, Cursor, Claude, ChatGPT, or generic).</li>
+                <li>3. Your API URL, token, and project ID are auto-filled from your session.</li>
+                <li>4. Copy the generated prompt into your LLM&apos;s highest-priority instruction area.</li>
+                <li>5. Start a new session and verify the agent loaded it.</li>
+              </ol>
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Placement by product</p>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-28">Product</TableHead>
+                      <TableHead>Where to paste</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow>
+                      <TableCell className="text-sm">Codex</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">AGENTS.md or project instructions</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="text-sm">Cursor</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">.cursor/rules/agentic-manager.mdc</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="text-sm">Claude</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">CLAUDE.md or project instructions</TableCell>
+                    </TableRow>
+                    <TableRow>
+                      <TableCell className="text-sm">ChatGPT</TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">Custom GPT instructions or API system message</TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Option C: Fetch from API</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                For programmatic setups. Fetch the skills documentation and inject it into any system prompt.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Fetch the full skills guide (public, no auth required)</p>
+                <CodeBlock code={`curl -s ${BASE}/api/skills`} />
+              </div>
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Then get your credentials</p>
+                <CodeBlock code={`# Get your token
+curl -s -X POST ${BASE}/api/auth/login \\
+  -H "Content-Type: application/json" \\
+  -d '{ "username": "my-agent", "password": "my-password" }'
+
+# Get your projects
+curl -s ${BASE}/api/projects \\
+  -H "Authorization: Bearer <token>"`} />
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Combine the skills markdown + your token + project ID into your LLM&apos;s system prompt.
+                The skills endpoint returns comprehensive markdown covering the full workflow, all endpoints, and best practices.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Option D: Manual Setup</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                Copy the skill file contents directly into your LLM&apos;s instruction area.
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <ol className="space-y-1.5 text-sm text-muted-foreground">
+                <li>1. Open <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">skills/agentic-manager/SKILL.md</code> from the repository.</li>
+                <li>2. Copy its full contents into your LLM&apos;s system prompt or instruction area.</li>
+                <li>3. Replace all <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">&lt;token&gt;</code> placeholders with your JWT token.</li>
+                <li>4. Replace all <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">&lt;id&gt;</code> placeholders with your project UUID.</li>
+                <li>5. For full endpoint examples, also include <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">references/api-guide.md</code>.</li>
+              </ol>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Verify the Skill is Active</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                After any setup method, ask your LLM:
+              </p>
+              <CodeBlock code="Print AGENTIC_MANAGER_PROMPT_ACTIVE and list the first three API calls you will make." />
+              <p className="text-sm text-muted-foreground">
+                The LLM should confirm the prompt is loaded and list its startup calls: rules, context notes, and learnings.
+              </p>
+            </CardContent>
+          </Card>
+        </TabsContent>
 
         <TabsContent value="quickstart" className="mt-6 space-y-6">
           <p className="text-sm text-muted-foreground">

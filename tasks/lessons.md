@@ -1,3 +1,3 @@
-# Vibe Kanban — Lessons Learned
+# Agentic Manager — Lessons Learned
 
 _Updated as corrections are made during development._

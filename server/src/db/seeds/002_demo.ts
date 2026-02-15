@@ -82,7 +82,7 @@ export async function seed(db: Kysely<any>): Promise<void> {
       name: "Demo Project",
       slug: DEMO_PROJECT_SLUG,
       description:
-        "A sample project to explore Vibe Kanban features. Try dragging tasks between columns, creating new tasks, and assigning agents.",
+        "A sample project to explore Agentic Manager features. Try dragging tasks between columns, creating new tasks, and assigning agents.",
       owner_id: demoUser.id,
       metadata: JSON.stringify({ demo: true }),
     })
@@ -90,7 +90,7 @@ export async function seed(db: Kysely<any>): Promise<void> {
       oc.column("slug").doUpdateSet({
         name: "Demo Project",
         description:
-          "A sample project to explore Vibe Kanban features. Try dragging tasks between columns, creating new tasks, and assigning agents.",
+          "A sample project to explore Agentic Manager features. Try dragging tasks between columns, creating new tasks, and assigning agents.",
         owner_id: demoUser.id,
         metadata: JSON.stringify({ demo: true }),
       })

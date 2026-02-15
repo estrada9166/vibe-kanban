@@ -35,7 +35,7 @@ export const useAuthStore = create<AuthState>()(
       isAuthenticated: () => !!get().token,
     }),
     {
-      name: "vibe-kanban-auth",
+      name: "agentic-manager-auth",
       partialize: (state) => ({
         token: state.token,
         user: state.user,

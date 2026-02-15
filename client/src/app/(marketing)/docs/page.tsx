@@ -293,24 +293,29 @@ curl -X PATCH ${BASE}/api/rules/<rule-uuid>/toggle \\
                 </ul>
               </div>
               <div>
-                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Step 1: Pull the skill into your project</p>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Step 1: Install the skill into your project</p>
                 <p className="mb-2 text-sm text-muted-foreground">
-                  Clone the skill directory from the repo into your project root. This gives Claude Code everything it needs.
+                  Run this from your project root. It fetches the skill files from the API and writes them to the right place.
                 </p>
-                <CodeBlock code={`# From your project root
-npx degit estrada9166/vibe-kanban/skills/agentic-manager skills/agentic-manager`} />
+                <CodeBlock code={`# From your project root — fetches skill files from the Agentic Manager API
+curl -s ${BASE}/api/skills/claude-code | \\
+  node -e "
+    const d = JSON.parse(require('fs').readFileSync('/dev/stdin','utf8'));
+    for (const [p, c] of Object.entries(d.files)) {
+      require('fs').mkdirSync(require('path').dirname(p), {recursive:true});
+      require('fs').writeFileSync(p, c);
+      console.log('  wrote', p);
+    }
+    console.log('Done! Run /agentic-manager in Claude Code to get started.');
+  "`} />
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Or clone manually:
+                  Requires <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">curl</code> and <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">node</code> (both standard on most dev machines). No GitHub access needed.
                 </p>
-                <CodeBlock code={`git clone --depth 1 --filter=blob:none --sparse https://github.com/estrada9166/vibe-kanban.git /tmp/vibe-kanban
-cd /tmp/vibe-kanban && git sparse-checkout set skills/agentic-manager
-cp -r /tmp/vibe-kanban/skills/agentic-manager YOUR_PROJECT/skills/agentic-manager
-rm -rf /tmp/vibe-kanban`} />
               </div>
               <div>
                 <p className="mb-1.5 text-xs font-medium text-muted-foreground">Step 2: Verify the directory structure</p>
                 <p className="mb-2 text-sm text-muted-foreground">
-                  After pulling, you should have the following in your project:
+                  After installing, you should have the following in your project:
                 </p>
                 <CodeBlock code={`your-project/
   skills/

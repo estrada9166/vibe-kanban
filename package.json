@@ -9,7 +9,8 @@
     "dev:client": "pnpm --filter client dev",
     "db:migrate": "pnpm --filter server migrate",
     "db:seed": "pnpm --filter server seed",
-    "db:seed:reset-demo": "pnpm --filter server seed:reset-demo"
+    "db:seed:reset-demo": "pnpm --filter server seed:reset-demo",
+    "deploy:client": "cd client && NEXT_PUBLIC_API_URL=https://api.agenticmanager.io npx opennextjs-cloudflare build && npx wrangler deploy"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

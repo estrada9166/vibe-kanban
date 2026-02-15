@@ -286,31 +286,57 @@ curl -X PATCH ${BASE}/api/rules/<rule-uuid>/toggle \\
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
-                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Installation</p>
-                <ol className="space-y-1.5 text-sm text-muted-foreground">
-                  <li>1. Copy the <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">skills/agentic-manager/</code> directory into your project root.</li>
-                  <li>2. Claude Code discovers skills from the <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">skills/</code> directory automatically.</li>
-                  <li>3. The <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">allowed-tools</code> frontmatter pre-authorizes curl, jq, and file operations.</li>
-                </ol>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Prerequisites</p>
+                <ul className="space-y-1 text-sm text-muted-foreground">
+                  <li>- <a href="https://docs.anthropic.com/en/docs/claude-code/overview" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">Claude Code</a> installed and working (<code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">claude</code> available in your terminal)</li>
+                  <li>- A project directory where you want to use Agentic Manager</li>
+                </ul>
               </div>
               <div>
-                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Invocation</p>
-                <p className="text-sm text-muted-foreground">
-                  Invoke manually or let Claude Code detect intent automatically:
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Step 1: Pull the skill into your project</p>
+                <p className="mb-2 text-sm text-muted-foreground">
+                  Clone the skill directory from the repo into your project root. This gives Claude Code everything it needs.
+                </p>
+                <CodeBlock code={`# From your project root
+npx degit estrada9166/vibe-kanban/skills/agentic-manager skills/agentic-manager`} />
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Or clone manually:
+                </p>
+                <CodeBlock code={`git clone --depth 1 --filter=blob:none --sparse https://github.com/estrada9166/vibe-kanban.git /tmp/vibe-kanban
+cd /tmp/vibe-kanban && git sparse-checkout set skills/agentic-manager
+cp -r /tmp/vibe-kanban/skills/agentic-manager YOUR_PROJECT/skills/agentic-manager
+rm -rf /tmp/vibe-kanban`} />
+              </div>
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Step 2: Verify the directory structure</p>
+                <p className="mb-2 text-sm text-muted-foreground">
+                  After pulling, you should have the following in your project:
+                </p>
+                <CodeBlock code={`your-project/
+  skills/
+    agentic-manager/
+      SKILL.md              # Main skill file (frontmatter + operating guide)
+      references/
+        api-guide.md        # Full API reference with request/response examples
+      scripts/
+        sync-learnings.sh   # Sync learnings from API into SKILL.md`} />
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Claude Code discovers skills from the <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">skills/</code> directory automatically — no config needed.
+                  The <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">allowed-tools</code> frontmatter in SKILL.md pre-authorizes curl, jq, and file operations so Claude Code won&apos;t prompt for permission on API calls.
+                </p>
+              </div>
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Step 3: Invoke the skill</p>
+                <p className="mb-2 text-sm text-muted-foreground">
+                  Open Claude Code in your project directory and invoke the skill manually or let Claude Code detect intent automatically:
                 </p>
                 <div className="mt-2 flex items-center gap-2">
                   <code className="flex-1 rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-sm">/agentic-manager</code>
                   <CopyButton text="/agentic-manager" label="" size="icon" variant="ghost" />
                 </div>
-              </div>
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-muted-foreground">Skill directory structure</p>
-                <CodeBlock code={`skills/agentic-manager/
-  SKILL.md              # Main skill file (frontmatter + operating guide)
-  references/
-    api-guide.md        # Full API reference with request/response examples
-  scripts/
-    sync-learnings.sh   # Sync learnings from API into SKILL.md`} />
+                <p className="mt-2 text-sm text-muted-foreground">
+                  Claude Code will load the skill, authenticate with your Agentic Manager instance, and start the workflow. You can also just describe what you want (e.g. &quot;claim the next task&quot;, &quot;create tickets for my plan&quot;) and Claude Code will invoke the skill automatically.
+                </p>
               </div>
             </CardContent>
           </Card>

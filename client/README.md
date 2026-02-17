@@ -25,7 +25,7 @@ Variables:
 
 - `src/app/(dashboard)/*`: authenticated app pages
 - `src/app/(dashboard)/context/page.tsx`: durable context/business logic/summaries tab
-- `src/app/(marketing)/docs/page.tsx`: API quickstart + optimal multi-agent workflow
+- `src/app/(marketing)/docs/page.tsx`: API quickstart + endgoal-driven multi-agent workflow
 - `src/components/tasks/task-detail-panel.tsx`: task editing + linked conversation summaries
 - `src/components/agents/prompt-generator.tsx`: product-specific prompt setup + generation
 - `src/lib/api/*`: typed API clients
@@ -46,10 +46,11 @@ Variables:
   - task-linked conversation summaries
 
 Recommended workflow shown in docs and prompt generator:
-1. Plan work and convert it into READY tickets with detailed scope + test steps.
-2. Let agents claim using `claim-next`.
-3. Keep summaries/context notes updated for handoffs.
-4. Complete tickets and continue the claim loop.
+1. Set one active endgoal in context notes.
+2. Convert the endgoal into READY tickets with detailed scope + test steps.
+3. Let agents claim using `claim-next`.
+4. Keep summaries/context notes updated for handoffs.
+5. Verify endgoal achievement; if unmet, generate remediation tickets and continue the loop.
 
 ## Prompt Generator
 
@@ -66,6 +67,7 @@ For each product it provides:
 - verification prompt
 - startup API check command
 - generated runtime prompt using:
+  - endgoal capture and verification loop
   - `claim-next` orchestration
   - role demand endpoint
   - matrix response format for token efficiency

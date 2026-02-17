@@ -114,7 +114,7 @@ export function PromptGenerator() {
           <CardTitle className="text-base">Configuration</CardTitle>
           <p className="text-sm text-muted-foreground">
             These values are auto-filled from your session. The generated prompt below defines the full operating model:
-            plan to ticketize with high detail, execute via claim-next, verify with tests, summarize outcomes, and mark tasks done.
+            set endgoals, ticketize with high detail, execute via claim-next, verify outcomes, retry remediation when needed, and mark tasks done with evidence.
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -266,7 +266,7 @@ export function PromptGenerator() {
                   <CardTitle className="text-base">Ready-to-Use Prompt</CardTitle>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Copy this into your selected product&apos;s instruction area. The content below is optimized for
-                    {` ${setupGuide?.productLabel ?? " your agent"}`} and includes startup checks, high-detail ticket standards, claim-next orchestration, and test/verification guidance.
+                    {` ${setupGuide?.productLabel ?? " your agent"}`} and includes endgoal handling, startup checks, high-detail ticket standards, claim-next orchestration, and verification/retry guidance.
                   </p>
                 </div>
                 <CopyButton text={prompt} label="Copy Prompt" className="shrink-0" />

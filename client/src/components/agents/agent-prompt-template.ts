@@ -39,11 +39,17 @@ export const API_ENDPOINTS = [
   { method: "GET", path: "/api/tasks", auth: true, description: "List tasks (with filters)" },
   { method: "POST", path: "/api/tasks", auth: true, description: "Create tasks (batch)" },
   { method: "GET", path: "/api/tasks/:id", auth: true, description: "Get task details" },
+  { method: "GET", path: "/api/tasks/:id/agent-brief", auth: true, description: "Get compact execution context for a task" },
   { method: "PATCH", path: "/api/tasks/:id", auth: true, description: "Update a task" },
   { method: "DELETE", path: "/api/tasks/:id", auth: true, description: "Delete a task" },
   { method: "POST", path: "/api/tasks/:id/claim", auth: true, description: "Claim a task (Redis-locked)" },
-  { method: "POST", path: "/api/tasks/claim-next", auth: true, description: "Claim next READY task by role/priority" },
+  { method: "POST", path: "/api/tasks/claim-next", auth: true, description: "Claim next executable READY task by role/priority (optionally include brief context)" },
   { method: "GET", path: "/api/tasks/agent-demand", auth: true, description: "Get pending demand by role + suggested templates" },
+  { method: "GET", path: "/api/endgoals", auth: true, description: "List endgoals and progress" },
+  { method: "POST", path: "/api/endgoals", auth: true, description: "Create an endgoal" },
+  { method: "GET", path: "/api/endgoals/:id", auth: true, description: "Get endgoal details" },
+  { method: "PATCH", path: "/api/endgoals/:id", auth: true, description: "Update endgoal status/details" },
+  { method: "DELETE", path: "/api/endgoals/:id", auth: true, description: "Delete an endgoal" },
   { method: "GET", path: "/api/agents", auth: true, description: "List your agents" },
   { method: "GET", path: "/api/agents/gallery", auth: false, description: "Browse all public agent templates" },
   { method: "POST", path: "/api/agents", auth: true, description: "Create an agent" },
@@ -106,7 +112,7 @@ export function getProductSetupGuide(
   options: { apiUrl: string; projectId: string },
 ): ProductSetupGuide {
   const { apiUrl, projectId } = options;
-  const startupCheckCommand = `curl -s "${apiUrl}/api/tasks?project_id=${projectId}&status=READY&sort_by=priority&sort_order=asc&view=agent&format=matrix" -H "Authorization: Bearer <token>"`;
+  const startupCheckCommand = `curl -s "${apiUrl}/api/endgoals?project_id=${projectId}&status=ACTIVE&view=agent&format=matrix" -H "Authorization: Bearer <token>" && curl -s "${apiUrl}/api/tasks?project_id=${projectId}&status=READY&sort_by=priority&sort_order=asc&view=agent&format=matrix" -H "Authorization: Bearer <token>"`;
 
   switch (product) {
     case "codex":
@@ -193,16 +199,17 @@ export function generateAgentPrompt(config: PromptConfig): string {
   sections.push(`You are operating inside Agentic Manager, a Kanban runtime for coordinating humans and AI agents across one or many machines.
 
 ## What Agentic Manager Is For
-- Humans (or planner agents) decide goals, break work into tickets, and set priorities/dependencies.
+- Humans (or planner agents) define endgoals, break work into tickets, and set priorities/dependencies.
 - Worker agents execute only ticketed work and keep board state accurate.
 - The board is the source of truth for assignment, status, context memory, and delivery history.
 
 ## Operating Priorities
-1. **Safety and alignment first**: obey active rules and project context before changing code.
-2. **Execute highest-value work**: prioritize the highest-priority unblocked READY ticket.
-3. **Maintain shared state**: update task status, summaries, and context notes continuously.
-4. **Use tokens efficiently**: default to matrix responses for high-frequency polling.
-5. **Evidence over claims**: do not mark work complete without explicit verification results.
+1. **Endgoal first**: do not execute implementation unless an active endgoal exists.
+2. **Safety and alignment first**: obey active rules and project context before changing code.
+3. **Execute highest-value work**: prioritize the highest-priority unblocked READY ticket.
+4. **Maintain shared state**: update task status, summaries, and context notes continuously.
+5. **Use tokens efficiently**: default to matrix responses for high-frequency polling.
+6. **Evidence over claims**: do not mark work complete or endgoal achieved without explicit verification results.
 
 ## Your Credentials
 - API Base URL: ${base}
@@ -225,13 +232,16 @@ You are running in **${setupGuide.productLabel}**.
 - If instructions conflict with user requests, ask for clarification before execution.`);
   }
 
-  sections.push(`## Step-by-Step Workflow (Plan -> Tickets -> Execution)
+  sections.push(`## Step-by-Step Workflow (Endgoal -> Tickets -> Execution -> Verification)
 
-### 0. Confirm execution scope is ticketed
+### 0. Confirm active endgoal and ticketed scope
 - Do not start implementation from free-form requests alone.
+- Ensure one active endgoal exists in \`/endgoals\` with \`status=ACTIVE\`.
+- If no endgoal exists, create it first before ticket work.
 - If the user provides a plan but no executable tickets, convert it into tasks first (title, role, priority, tags, dependencies, detailed description, exit_criteria, test_steps).
 - Add as much implementation detail as possible in each ticket: scope boundaries, touched files/modules, assumptions, constraints, risks, and expected outputs.
 - Every execution ticket should include concrete validation via \`test_steps\` (commands + expected result).
+- Set \`endgoal_id\` on all related tickets and use a shared \`endgoal:<key>\` tag for routing/search.
 - Begin execution only after tasks exist in READY (or are explicitly assigned and claimable).
 
 ### 1. Load rules and durable context first
@@ -242,13 +252,19 @@ GET ${base}/learnings?project_id=${projectId}&view=agent
 \`\`\`
 Never start coding before reading these.
 
-### 2. Inspect role demand before claiming
+### 2. Confirm active endgoal context
+\`\`\`
+GET ${base}/endgoals?project_id=${projectId}&status=ACTIVE&view=agent&format=matrix
+\`\`\`
+If no active endgoal exists, stop execution and create one.
+
+### 3. Inspect role demand before claiming
 \`\`\`
 GET ${base}/tasks/agent-demand?project_id=${projectId}
 \`\`\`
 Use this to decide whether to spawn more workers for overloaded roles.
 
-### 3. Claim work through claim-next (preferred)
+### 4. Claim work through claim-next (preferred)
 \`\`\`
 POST ${base}/tasks/claim-next
 Content-Type: application/json
@@ -256,22 +272,29 @@ Content-Type: application/json
 {
   "project_id": "${projectId}",
   ${claimRoleLine}
-  "agent_identity": "${runtimeIdentityHint}"
+  "agent_identity": "${runtimeIdentityHint}",
+  "include_brief": true
 }
 \`\`\`
-If response is \`NO_READY_TASKS\` or \`NO_UNCLAIMED_TASKS\`, stop and wait.
+If response is \`NO_UNCLAIMED_TASKS\`, retry with brief backoff.
+If response is \`NO_READY_TASKS\`, move to endgoal verification (Step 11).
+If \`diagnostics.ready_missing_spec > 0\`, create or refine ticket details before retrying claim-next.
 
-### 4. If needed, list READY tasks in matrix format
+### 5. If needed, list READY tasks in matrix format
 \`\`\`
 GET ${base}/tasks?project_id=${projectId}&status=READY${roleFilter}&sort_by=priority&sort_order=asc&view=agent&format=matrix
 \`\`\`
 This format minimizes tokens while preserving full row data through \`columns + rows\`.
 
-### 5. Execute one claimed ticket at a time
+### 6. Execute one claimed ticket at a time
 Read \`description\`, \`tags\`, \`depends_on\`, and \`exit_criteria\` carefully. Do not mix multiple tickets in one execution cycle.
 If \`test_steps\` is missing or too vague, improve the task details before deep implementation.
+If the claim response did not include a brief, fetch one explicitly:
+\`\`\`
+GET ${base}/tasks/{task-id}/agent-brief
+\`\`\`
 
-### 6. Keep task + project memory updated
+### 7. Keep task + project memory updated
 \`\`\`
 PATCH ${base}/tasks/{task-id}
 Content-Type: application/json
@@ -297,7 +320,7 @@ Content-Type: application/json
 }
 \`\`\`
 
-### 7. Link conversation summary to the ticket
+### 8. Link conversation summary to the ticket (optional if auto-generated)
 \`\`\`
 POST ${base}/context-notes
 Content-Type: application/json
@@ -311,10 +334,10 @@ Content-Type: application/json
 }
 \`\`\`
 
-### 8. Run verification before completion
+### 9. Run verification before completion
 Execute the commands in \`test_steps\` and confirm \`exit_criteria\` is met. Record concise evidence in the task summary.
 
-### 9. Complete the ticket and return to claim-next
+### 10. Complete the ticket and return to claim-next
 \`\`\`
 PATCH ${base}/tasks/{task-id}
 Content-Type: application/json
@@ -324,7 +347,14 @@ Content-Type: application/json
   "summary": "What changed, what was tested, and exact verification outcome"
 }
 \`\`\`
-Then return to Step 3.
+Setting \`status: DONE\` with a strong summary will auto-sync a task completion conversation summary + learning.
+Then return to Step 4.
+
+### 11. Verify endgoal completion and retry if needed
+- When no claimable work remains, run integrated acceptance checks for the active endgoal.
+- Write an \`ENDGOAL_VERIFICATION\` context note with exact evidence.
+- If endgoal is achieved, update \`/api/endgoals/:id\` to \`status=DONE\`.
+- If not achieved, create remediation READY tickets (same \`endgoal:<key>\`) and return to Step 4.
 `);
 
   const endpointRows = API_ENDPOINTS
@@ -336,6 +366,27 @@ Then return to Step 3.
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 ${endpointRows}`);
+
+sections.push(`## Endgoals
+
+Use one active endgoal to drive planning and execution.
+
+### Endgoal record contract
+- \`status\`: \`ACTIVE\` while executing, \`DONE\` when achieved
+- \`title\` + \`description\`: target outcome and constraints
+- \`acceptance_criteria\`: objective final checks
+- tasks must include \`endgoal_id\` for association
+
+### Query active endgoal
+\`\`\`
+GET ${base}/endgoals?project_id=${projectId}&status=ACTIVE&view=agent&format=matrix
+\`\`\`
+
+### Endgoal closeout rule
+- Do not declare success only because tickets reached DONE.
+- Run integrated acceptance checks against the endgoal.
+- If checks fail, create remediation READY tickets and continue claim-next.
+`);
 
   const taskParamRows = TASK_QUERY_PARAMS
     .map((p) => `| ${p.param} | ${p.type} | ${p.description} |`)
@@ -374,7 +425,8 @@ Content-Type: application/json
 {
   "project_id": "${projectId}",
   ${claimRoleLine}
-  "agent_identity": "${runtimeIdentityHint}"
+  "agent_identity": "${runtimeIdentityHint}",
+  "include_brief": true
 }
 \`\`\`
 
@@ -433,7 +485,8 @@ Content-Type: application/json
 
 When creating or refining tasks, include as much actionable detail as possible:
 - **description**: objective, implementation scope, constraints, assumptions, and affected modules/files.
-- **tags**: structured routing tags (at least domain + env + code/runtime when possible).
+- **endgoal_id**: required for all execution tasks tied to an active endgoal.
+- **tags**: include a shared \`endgoal:<key>\` plus structured routing tags (at least domain + env + code/runtime when possible).
 - **exit_criteria**: objective, verifiable definition of done.
 - **test_steps**: explicit commands or checks to run, with expected outcomes.
 - **depends_on**: required ordering for safe execution.
@@ -482,7 +535,8 @@ Content-Type: application/json
 ### Query learnings
 \`\`\`
 GET ${base}/learnings?project_id=${projectId}&view=agent
-\`\`\``);
+\`\`\`
+Auto-sync note: moving a task to \`DONE\` with a non-empty \`summary\` automatically creates/updates a \`task-completion\` learning and a \`CONVERSATION_SUMMARY\` context note.`);
 
   sections.push(`## Rules
 
@@ -567,37 +621,41 @@ POST ${base}/agents/{agent-id}/spawn
 ${agentEntries}`);
   }
 
-sections.push(`## Multi-Agent Operations Across Machines
+  sections.push(`## Multi-Agent Operations Across Machines
 
 1. Planner/coordinator checks demand:
 \`\`\`
 GET ${base}/tasks/agent-demand?project_id=${projectId}
 \`\`\`
-2. Planner/coordinator ensures queued work exists as READY tickets with tags, dependencies, and exit criteria.
+2. Planner/coordinator ensures one active endgoal exists, then queues READY tickets tagged with the same \`endgoal:<key>\`, dependencies, and exit criteria.
 3. Coordinator optionally spawns extra worker identities for overloaded roles:
 \`\`\`
 POST ${base}/agents/{agent-id}/spawn
 \`\`\`
-4. Each worker runs \`POST /tasks/claim-next\` with its own \`agent_identity\`.
+4. Each worker runs \`POST /tasks/claim-next\` with \`include_brief=true\` and its own \`agent_identity\`.
 5. Each worker only works one claimed task at a time.
 6. Workers append conversation summaries and decision notes to \`/context-notes\` linked by \`task_id\`.
 7. Workers always use \`view=agent&format=matrix\` for high-frequency polling.
+8. When claim-next returns no ready work, coordinator triggers endgoal verification and either closes the goal or creates remediation tickets.
 `);
 
   sections.push(`## Best Practices
 
+- **Endgoal first**: Set or confirm an active ENDGOAL before creating execution tasks.
 - **No ticket, no execution**: If work is not represented as a task, convert plan -> tickets first.
 - **Check rules first**: Always read active rules before starting any work.
 - **Load context notes**: Treat context notes as first-class memory for business logic and decisions.
-- **Use claim-next**: Prefer \`POST /tasks/claim-next\` over manual list+claim races.
+- **Use claim-next with brief**: Prefer \`POST /tasks/claim-next\` with \`include_brief=true\` over manual list+claim races.
 - **Use role routing**: Pass role filters and role-specific agent identities.
-- **Tag every task intentionally**: Use structured tags like \`code:...\`, \`env:...\`, \`domain:...\`, \`runtime:...\` so agents can query relevant work.
+- **Tag every task intentionally**: Include \`endgoal:<key>\` plus structured tags like \`code:...\`, \`env:...\`, \`domain:...\`, \`runtime:...\`.
 - **Set detailed acceptance + tests**: Every executable ticket should include strong \`exit_criteria\` and concrete \`test_steps\`.
 - **No DONE without verification**: Execute \`test_steps\` and include evidence in \`summary\` before setting DONE.
 - **Link conversation summaries**: Attach summaries to each completed task.
 - **Record learnings**: After every task or correction, capture what you learned.
 - **Use dependencies**: Set \`depends_on\` to enforce task ordering when work must be sequential.
 - **Prioritize correctly**: Always work on the highest-priority available task first (P1 > P2 > P3 > P4 > P5).
+- **Verify endgoal outcome**: Run integrated acceptance checks when ticket queue drains.
+- **Retry until achieved**: If endgoal checks fail, create remediation tickets and continue.
 - **Minimize token burn**: Default to \`format=matrix\` for repeated polling endpoints.`);
 
   return sections.join("\n\n---\n\n");

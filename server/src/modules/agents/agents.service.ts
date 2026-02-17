@@ -99,6 +99,7 @@ export interface SpawnedAgentRuntime {
         project_id: string;
         role?: string;
         agent_identity: string;
+        include_brief?: boolean;
       };
     };
     ready_tasks_endpoint: string;
@@ -533,6 +534,7 @@ export class AgentService {
             project_id: input.project_id,
             ...(role ? { role } : {}),
             agent_identity: agentIdentity,
+            include_brief: true,
           },
         },
         ready_tasks_endpoint: `/api/tasks?project_id=${input.project_id}&status=READY&view=agent&format=matrix${roleQuery}`,

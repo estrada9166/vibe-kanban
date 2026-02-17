@@ -20,6 +20,7 @@ import ruleRoutes from "./modules/rules/rules.routes.js";
 import skillsRoutes from "./modules/skills/skills.routes.js";
 import projectRoutes from "./modules/projects/projects.routes.js";
 import contextNotesRoutes from "./modules/context-notes/context-notes.routes.js";
+import endgoalRoutes from "./modules/endgoals/endgoals.routes.js";
 
 export async function buildApp(): Promise<FastifyInstance> {
   const allowedOrigins = config.CORS_ORIGIN
@@ -138,6 +139,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       await api.register(skillsRoutes);
       await api.register(projectRoutes);
       await api.register(contextNotesRoutes);
+      await api.register(endgoalRoutes);
     },
     { prefix: "/api" },
   );

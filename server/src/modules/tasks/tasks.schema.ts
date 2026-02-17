@@ -4,6 +4,7 @@ import { TASK_STATUSES } from "../../shared/constants.js";
 
 const taskItemSchema = z.object({
   title: z.string().min(1).max(500),
+  endgoal_id: z.string().uuid().optional(),
   description: z.string().max(10_000).optional(),
   status: z.enum(TASK_STATUSES).optional(),
   priority: z.number().int().min(1).max(5).optional(),
@@ -17,11 +18,13 @@ const taskItemSchema = z.object({
 
 export const createTasksSchema = z.object({
   project_id: z.string().uuid(),
+  endgoal_id: z.string().uuid().optional(),
   tasks: z.array(taskItemSchema).min(1).max(50),
 });
 
 export const updateTaskSchema = z.object({
   title: z.string().min(1).max(500).optional(),
+  endgoal_id: z.string().uuid().nullable().optional(),
   description: z.string().max(10_000).optional(),
   status: z.enum(TASK_STATUSES).optional(),
   priority: z.number().int().min(1).max(5).optional(),
@@ -37,6 +40,7 @@ export const updateTaskSchema = z.object({
 
 export const listTasksQuerySchema = z.object({
   project_id: z.string().uuid(),
+  endgoal_id: z.string().uuid().optional(),
   status: z.union([z.string(), z.array(z.string())]).optional(), // comma-separated or repeated query param
   role: z.string().optional(),
   tag: z.union([z.string(), z.array(z.string())]).optional(),
@@ -66,7 +70,9 @@ export const claimTaskSchema = z.object({
 
 export const claimNextTaskSchema = z.object({
   project_id: z.string().uuid(),
+  endgoal_id: z.string().uuid().optional(),
   role: z.string().trim().min(1).max(100).optional(),
+  include_brief: z.boolean().optional(),
   agent_identity: z
     .string()
     .trim()
@@ -78,11 +84,13 @@ export const claimNextTaskSchema = z.object({
 
 export const agentDemandQuerySchema = z.object({
   project_id: z.string().uuid(),
+  endgoal_id: z.string().uuid().optional(),
 });
 
 const batchUpdateItemSchema = z.object({
   id: z.string().uuid(),
   title: z.string().min(1).max(500).optional(),
+  endgoal_id: z.string().uuid().nullable().optional(),
   description: z.string().max(10_000).optional(),
   status: z.enum(TASK_STATUSES).optional(),
   priority: z.number().int().min(1).max(5).optional(),

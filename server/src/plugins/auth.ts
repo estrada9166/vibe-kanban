@@ -1,5 +1,5 @@
 import fp from "fastify-plugin";
-import type { FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 
 export interface AgentScope {
   agent_token_id: string;
@@ -61,18 +61,26 @@ export const DEFAULT_AGENT_PERMISSIONS: AgentPermission[] = [
 const ROUTE_PERMISSIONS: Record<string, AgentPermission> = {
   "GET:/api/tasks": "task:read",
   "GET:/api/tasks/:id": "task:read",
+  "GET:/api/tasks/:id/agent-brief": "task:read",
   "POST:/api/tasks": "task:create",
+  "PATCH:/api/tasks/batch": "task:update",
+  "POST:/api/tasks/batch-delete": "task:update",
   "PATCH:/api/tasks/:id": "task:update",
   "POST:/api/tasks/:id/claim": "task:claim",
   "POST:/api/tasks/claim-next": "task:claim",
   "GET:/api/tasks/agent-demand": "task:read",
   "GET:/api/context-notes": "context-note:read",
   "POST:/api/context-notes": "context-note:create",
+  "GET:/api/context-notes/:id": "context-note:read",
+  "PATCH:/api/context-notes/:id": "context-note:create",
+  "DELETE:/api/context-notes/:id": "context-note:create",
   "GET:/api/learnings": "learning:read",
   "POST:/api/learnings": "learning:create",
+  "GET:/api/learnings/:id": "learning:read",
+  "DELETE:/api/learnings/:id": "learning:create",
   "GET:/api/rules": "rule:read",
   "GET:/api/agents/:id": "agent:read",
-  "GET:/api/projects": "project:read",
+  "GET:/api/projects/:id": "project:read",
 };
 
 declare module "fastify" {
@@ -99,6 +107,94 @@ function normalizeRoutePath(method: string, url: string): string {
     "/:id"
   );
   return `${method}:${normalized}`;
+}
+
+function sendForbidden(
+  reply: FastifyReply,
+  message: string,
+  details: Record<string, unknown> = {},
+): void {
+  reply.status(403).send({
+    error: "FORBIDDEN",
+    message,
+    statusCode: 403,
+    details,
+  });
+}
+
+async function resolveScopedRouteProjectId(
+  fastify: FastifyInstance,
+  routeKey: string,
+  request: FastifyRequest,
+): Promise<string | null | undefined> {
+  const params = (request.params ?? {}) as Record<string, unknown>;
+  const body = (request.body ?? {}) as Record<string, unknown>;
+  const primaryId =
+    typeof params.id === "string" ? params.id : null;
+
+  switch (routeKey) {
+    case "GET:/api/tasks/:id":
+    case "PATCH:/api/tasks/:id":
+    case "POST:/api/tasks/:id/claim":
+    case "GET:/api/tasks/:id/agent-brief": {
+      if (!primaryId) return null;
+      const task = await fastify.db
+        .selectFrom("tasks")
+        .select(["project_id"])
+        .where("id", "=", primaryId)
+        .executeTakeFirst();
+      return task?.project_id ?? null;
+    }
+    case "GET:/api/context-notes/:id":
+    case "PATCH:/api/context-notes/:id":
+    case "DELETE:/api/context-notes/:id": {
+      if (!primaryId) return null;
+      const note = await fastify.db
+        .selectFrom("context_notes")
+        .select(["project_id"])
+        .where("id", "=", primaryId)
+        .executeTakeFirst();
+      return note?.project_id ?? null;
+    }
+    case "GET:/api/learnings/:id":
+    case "DELETE:/api/learnings/:id": {
+      if (!primaryId) return null;
+      const learning = await fastify.db
+        .selectFrom("learnings")
+        .select(["project_id"])
+        .where("id", "=", primaryId)
+        .executeTakeFirst();
+      return learning?.project_id ?? null;
+    }
+    case "POST:/api/context-notes": {
+      if (typeof body.task_id === "string") {
+        const task = await fastify.db
+          .selectFrom("tasks")
+          .select(["project_id"])
+          .where("id", "=", body.task_id)
+          .executeTakeFirst();
+        return task?.project_id ?? null;
+      }
+      if (typeof body.project_id === "string") {
+        return body.project_id;
+      }
+      return null;
+    }
+    case "POST:/api/learnings": {
+      if (typeof body.project_id === "string") {
+        return body.project_id;
+      }
+      return null;
+    }
+    case "GET:/api/projects/:id": {
+      return primaryId ?? null;
+    }
+    case "GET:/api/projects": {
+      return null;
+    }
+    default:
+      return undefined;
+  }
 }
 
 export default fp(
@@ -160,36 +256,61 @@ export default fp(
         // Check route permission
         const routeKey = normalizeRoutePath(request.method, request.url);
         const requiredPerm = ROUTE_PERMISSIONS[routeKey];
+        const isApiRoute = request.url.startsWith("/api/");
+
+        if (isApiRoute && !requiredPerm) {
+          sendForbidden(
+            reply,
+            "Route is not permitted for scoped agent tokens",
+            { route: routeKey },
+          );
+          return;
+        }
+
         if (requiredPerm && !scope.permissions.includes(requiredPerm)) {
-          reply.status(403).send({
-            error: "FORBIDDEN",
-            message: `Agent token lacks required permission: ${requiredPerm}`,
-            statusCode: 403,
-            details: { required: requiredPerm, granted: scope.permissions },
-          });
+          sendForbidden(
+            reply,
+            `Agent token lacks required permission: ${requiredPerm}`,
+            { required: requiredPerm, granted: scope.permissions },
+          );
           return;
         }
 
         // Enforce project scoping on query params
         const query = request.query as Record<string, unknown>;
         if (query.project_id && query.project_id !== scope.project_id) {
-          reply.status(403).send({
-            error: "FORBIDDEN",
-            message: "Agent token is scoped to a different project",
-            statusCode: 403,
-            details: {},
-          });
+          sendForbidden(reply, "Agent token is scoped to a different project");
           return;
         }
 
         // Enforce project scoping on body
         const body = request.body as Record<string, unknown> | undefined;
         if (body && body.project_id && body.project_id !== scope.project_id) {
-          reply.status(403).send({
-            error: "FORBIDDEN",
-            message: "Agent token is scoped to a different project",
-            statusCode: 403,
-            details: {},
+          sendForbidden(reply, "Agent token is scoped to a different project");
+          return;
+        }
+
+        const scopedRouteProjectId = await resolveScopedRouteProjectId(
+          fastify,
+          routeKey,
+          request,
+        );
+        if (scopedRouteProjectId === null) {
+          sendForbidden(
+            reply,
+            "Scoped agent tokens must operate within a single project",
+            { route: routeKey, project_id: scope.project_id },
+          );
+          return;
+        }
+        if (
+          typeof scopedRouteProjectId === "string" &&
+          scopedRouteProjectId !== scope.project_id
+        ) {
+          sendForbidden(reply, "Agent token is scoped to a different project", {
+            route: routeKey,
+            project_id: scopedRouteProjectId,
+            scoped_project_id: scope.project_id,
           });
           return;
         }

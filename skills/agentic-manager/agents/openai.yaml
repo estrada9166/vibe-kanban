@@ -1,0 +1,4 @@
+interface:
+  display_name: "Agentic Manager"
+  short_description: "Portable ticketed multi-agent runtime"
+  default_prompt: "Use $agentic-manager as the default runtime: bootstrap AM_* variables if missing, set/confirm an active ENDGOAL first, convert endgoal to detailed READY tickets, execute via claim-next with include_brief=true, verify endgoal outcomes, and retry with remediation tickets until achieved."

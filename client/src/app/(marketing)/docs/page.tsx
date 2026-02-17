@@ -78,12 +78,31 @@ export default function DocsPage() {
       description: "Create additional projects to organize work. Each project gets its own board and task list.",
     },
     {
-      title: "5. Convert the plan into executable tickets",
+      title: "5. Set an active endgoal",
+      code: `curl -X POST ${BASE}/api/endgoals \\
+  -H "Authorization: Bearer ${token}" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "project_id": "${projectId}",
+    "title": "Auth hardening v1",
+    "description": "Ship production-ready JWT auth with lockout, token rotation, and full regression coverage.",
+    "status": "ACTIVE",
+    "acceptance_criteria": "Auth integration/regression suite passes in CI and staging smoke checks succeed."
+  }'
+
+# Query active endgoal (recommended before each execution loop)
+curl -s "${BASE}/api/endgoals?project_id=${projectId}&status=ACTIVE&view=agent&format=matrix" \\
+  -H "Authorization: Bearer ${token}"`,
+      description: "Define the final outcome first. Agents should not execute tickets until an active endgoal is present.",
+    },
+    {
+      title: "6. Convert the plan into executable tickets",
       code: `curl -X POST ${BASE}/api/tasks \\
   -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
   -d '{
     "project_id": "${projectId}",
+    "endgoal_id": "<active-endgoal-id>",
     "tasks": [
       {
         "title": "Define auth contract and acceptance criteria",
@@ -91,7 +110,7 @@ export default function DocsPage() {
         "priority": 1,
         "status": "READY",
         "role": "tech-lead",
-        "tags": ["domain:auth", "env:api", "code:src/modules/auth"],
+        "tags": ["endgoal:auth-hardening-v1", "domain:auth", "env:api", "code:src/modules/auth"],
         "exit_criteria": "Contract documented, approved, and mapped to acceptance checks",
         "test_steps": "1) Validate schema examples\\n2) Confirm auth failure cases\\n3) Review acceptance matrix"
       },
@@ -101,7 +120,7 @@ export default function DocsPage() {
         "priority": 1,
         "status": "READY",
         "role": "backend-developer",
-        "tags": ["domain:auth", "env:api", "code:src/modules/auth"],
+        "tags": ["endgoal:auth-hardening-v1", "domain:auth", "env:api", "code:src/modules/auth"],
         "depends_on": ["{{0}}"],
         "exit_criteria": "Endpoints pass contract tests and regression checks",
         "test_steps": "pnpm --filter @agentic-manager/server test\\npnpm --filter @agentic-manager/server build\\ncurl -s ${BASE}/health"
@@ -111,7 +130,7 @@ export default function DocsPage() {
       description: "After planning, create high-detail tickets with scope, constraints, dependencies, tags, exit criteria, and explicit test steps.",
     },
     {
-      title: "6. List tasks with token-efficient format",
+      title: "7. List tasks with token-efficient format",
       code: `# Full object payload
 curl -s "${BASE}/api/tasks?project_id=${projectId}" \\
   -H "Authorization: Bearer ${token}"
@@ -126,7 +145,7 @@ curl -s "${BASE}/api/tasks?project_id=${projectId}&status=READY&tag=env:api&view
       description: "Use tags + `view=agent&format=matrix` to let agents find only relevant work with fewer tokens.",
     },
     {
-      title: "7. Use orchestration endpoints for multi-agent execution",
+      title: "8. Use orchestration endpoints for multi-agent execution",
       code: `# Check pending demand by role and suggested templates
 curl -s "${BASE}/api/tasks/agent-demand?project_id=${projectId}" \\
   -H "Authorization: Bearer ${token}"
@@ -143,7 +162,7 @@ curl -s -X POST ${BASE}/api/tasks/claim-next \\
       description: "Workers should only claim READY tickets created during planning/ticketization. This pattern is safe for multi-machine execution.",
     },
     {
-      title: "8. Spawn another worker identity for an agent type",
+      title: "9. Spawn another worker identity for an agent type",
       code: `curl -s -X POST ${BASE}/api/agents/<agent-uuid>/spawn \\
   -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
@@ -154,7 +173,7 @@ curl -s -X POST ${BASE}/api/tasks/claim-next \\
       description: "Returns a runtime payload with `agent_identity` and startup claim body for another worker instance.",
     },
     {
-      title: "9. Update task status with verification evidence",
+      title: "10. Update task status with verification evidence",
       code: `curl -X PATCH ${BASE}/api/tasks/<task-uuid> \\
   -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
@@ -162,7 +181,7 @@ curl -s -X POST ${BASE}/api/tasks/claim-next \\
       description: "Before DONE, run the ticket test_steps and include concise verification evidence in summary.",
     },
     {
-      title: "10. Store context and conversation summaries linked to tasks",
+      title: "11. Store context and conversation summaries linked to tasks",
       code: `# Store business logic / implementation context
 curl -X POST ${BASE}/api/context-notes \\
   -H "Authorization: Bearer ${token}" \\
@@ -193,7 +212,7 @@ curl -s "${BASE}/api/context-notes?project_id=${projectId}&format=matrix" \\
       description: "Use context notes as durable memory for agents and link summaries to tickets.",
     },
     {
-      title: "11. Browse available agents",
+      title: "12. Browse available agents",
       code: `# Get all public agent templates (no auth required)
 curl -s ${BASE}/api/agents/gallery
 
@@ -207,7 +226,7 @@ curl -X POST ${BASE}/api/agents/<agent-uuid>/pull \\
       description: "Browse public agent templates from the gallery or list your own. Pull an agent to fork its system prompt and increment its usage count.",
     },
     {
-      title: "12. Manage knowledge base (learnings)",
+      title: "13. Manage knowledge base (learnings)",
       code: `# Record a learning
 curl -X POST ${BASE}/api/learnings \\
   -H "Authorization: Bearer ${token}" \\
@@ -233,7 +252,7 @@ curl -s "${BASE}/api/learnings?search=transactions" \\
       description: "Build a persistent knowledge base. Record insights after completing tasks, filter by tag/project, or search content.",
     },
     {
-      title: "13. Manage project rules",
+      title: "14. Manage project rules",
       code: `# Create a rule
 curl -X POST ${BASE}/api/rules \\
   -H "Authorization: Bearer ${token}" \\
@@ -254,13 +273,42 @@ curl -X PATCH ${BASE}/api/rules/<rule-uuid>/toggle \\
   -H "Authorization: Bearer ${token}"`,
       description: "Define rules that agents must follow. Filter by category, severity, or active status. Toggle rules on/off as needed.",
     },
+    {
+      title: "15. Verify endgoal achievement and retry if needed",
+      code: `# Read active endgoal
+curl -s "${BASE}/api/endgoals?project_id=${projectId}&status=ACTIVE&view=agent&format=matrix" \\
+  -H "Authorization: Bearer ${token}"
+
+# Check if goal-related tickets are exhausted
+curl -s "${BASE}/api/tasks?project_id=${projectId}&endgoal_id=<active-endgoal-id>&status=READY,IN_PROGRESS,REVIEW&view=agent&format=matrix" \\
+  -H "Authorization: Bearer ${token}"
+
+# Record integrated verification evidence
+curl -X POST ${BASE}/api/context-notes \\
+  -H "Authorization: Bearer ${token}" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "project_id": "${projectId}",
+    "title": "ENDGOAL_VERIFICATION",
+    "note_type": "DECISION",
+    "content": "Validation evidence: <commands + outcomes>. Verdict: achieved|not_achieved.",
+    "tags": ["endgoal", "verification", "endgoal:auth-hardening-v1"]
+  }'
+
+# If achieved, mark endgoal as DONE
+curl -X PATCH ${BASE}/api/endgoals/<active-endgoal-id> \\
+  -H "Authorization: Bearer ${token}" \\
+  -H "Content-Type: application/json" \\
+  -d '{ "status": "DONE", "verification_notes": "All acceptance checks passed" }'`,
+      description: "Do not stop at DONE tickets alone. If verification says not achieved, create remediation READY tickets and continue claim-next.",
+    },
   ];
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
       <h1 className="text-3xl font-bold tracking-tight">Documentation</h1>
       <p className="mt-2 text-muted-foreground">
-        Learn the operating model for Agentic Manager: plan work, convert plans into tickets, then run distributed agents that claim and execute safely.
+        Learn the operating model for Agentic Manager: define endgoals, convert them into tickets, run distributed agents safely, and retry until outcomes are achieved.
       </p>
 
       <Tabs defaultValue="skill-setup" className="mt-8">
@@ -306,6 +354,13 @@ curl -s ${BASE}/api/skills/claude-code | \\
       require('fs').writeFileSync(p, c);
       console.log('  wrote', p);
     }
+    for (const p of [
+      'skills/agentic-manager/scripts/bootstrap-runtime.sh',
+      'skills/agentic-manager/scripts/set-endgoal.sh',
+      'skills/agentic-manager/scripts/sync-learnings.sh'
+    ]) {
+      if (require('fs').existsSync(p)) require('fs').chmodSync(p, 0o755);
+    }
     console.log('Done! Run /agentic-manager in Claude Code to get started.');
   "`} />
                 <p className="mt-2 text-xs text-muted-foreground">
@@ -323,11 +378,14 @@ curl -s ${BASE}/api/skills/claude-code | \\
       SKILL.md              # Main skill file (frontmatter + operating guide)
       references/
         api-guide.md        # Full API reference with request/response examples
+        endgoals-playbook.md # Endgoal templates + retry loop playbook
       scripts/
+        bootstrap-runtime.sh # Resolve AM_* runtime vars for any repo
+        set-endgoal.sh      # Create or replace the active endgoal record
         sync-learnings.sh   # Sync learnings from API into SKILL.md`} />
                 <p className="mt-2 text-sm text-muted-foreground">
                   Claude Code discovers skills from the <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">skills/</code> directory automatically — no config needed.
-                  The <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">allowed-tools</code> frontmatter in SKILL.md pre-authorizes curl, jq, and file operations so Claude Code won&apos;t prompt for permission on API calls.
+                  Start each new project by running <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">bootstrap-runtime.sh</code>, then set the first endgoal with <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">set-endgoal.sh</code>.
                 </p>
               </div>
               <div>
@@ -437,6 +495,7 @@ curl -s ${BASE}/api/projects \\
                 <li>3. Replace all <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">&lt;token&gt;</code> placeholders with your JWT token.</li>
                 <li>4. Replace all <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">&lt;id&gt;</code> placeholders with your project UUID.</li>
                 <li>5. For full endpoint examples, also include <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">references/api-guide.md</code>.</li>
+                <li>6. Include <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">references/endgoals-playbook.md</code> so the agent follows endgoal verification and retry loops.</li>
               </ol>
             </CardContent>
           </Card>
@@ -459,8 +518,8 @@ curl -s ${BASE}/api/projects \\
 
         <TabsContent value="quickstart" className="mt-6 space-y-6">
           <p className="text-sm text-muted-foreground">
-            Recommended lifecycle: plan first, ticketize the plan, then let workers claim READY tasks via claim-next.
-            Keep rules/context/learnings updated so new agents can continue work with minimal handoff cost. Use detailed tickets with explicit test_steps before marking DONE. All authenticated endpoints require a JWT bearer token.
+            Recommended lifecycle: define an active endgoal first, ticketize it, then let workers claim READY tasks via claim-next.
+            Keep rules/context/learnings updated so new agents can continue work with minimal handoff cost. Use detailed tickets with explicit test_steps, then run endgoal verification and retry with remediation tasks when needed. All authenticated endpoints require a JWT bearer token.
           </p>
           {quickStartSteps.map((step) => (
             <div key={step.title}>

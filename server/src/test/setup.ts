@@ -141,6 +141,7 @@ export async function createTask(
           status: overrides.status ?? "READY",
           priority: overrides.priority ?? 3,
           ...(overrides.description ? { description: overrides.description } : {}),
+          ...(overrides.endgoal_id ? { endgoal_id: overrides.endgoal_id } : {}),
           ...(overrides.role ? { role: overrides.role } : {}),
           ...(overrides.tags ? { tags: overrides.tags } : {}),
           ...(overrides.exit_criteria ? { exit_criteria: overrides.exit_criteria } : {}),

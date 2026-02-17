@@ -57,28 +57,29 @@ Swagger: `http://localhost:1234/docs`
 - `pnpm --filter server build`: type-build backend
 - `pnpm --filter server test`: run backend tests
 
-## Agent-First Workflow (Recommended)
+## Endgoal-Driven Agent Workflow (Recommended)
 
-1. Plan work, then create READY tickets with high detail (scope, constraints, tags, dependencies, exit criteria, test_steps) before workers execute.
-2. Load rules + memory:
+1. Create one active endgoal in `/api/endgoals` (`status=ACTIVE`).
+2. Convert the endgoal into READY tickets with high detail (scope, constraints, tags, dependencies, exit criteria, test_steps) and link them with `endgoal_id`.
+3. Load rules + memory:
 ```bash
 GET /api/rules?project_id=...&is_active=true
 GET /api/context-notes?project_id=...&format=matrix
 GET /api/learnings?project_id=...
 ```
-3. Check pending demand by role:
+4. Check pending demand by role:
 ```bash
 GET /api/tasks/agent-demand?project_id=...
 ```
-4. Spawn extra worker identities when a role is overloaded:
+5. Spawn extra worker identities when a role is overloaded:
 ```bash
 POST /api/agents/:id/spawn
 ```
-5. Each worker claims work through:
+6. Each worker claims work through:
 ```bash
 POST /api/tasks/claim-next
 ```
-6. Workers poll tasks using token-efficient format:
+7. Workers poll tasks using token-efficient format:
 ```bash
 GET /api/tasks?project_id=...&status=READY&view=agent&format=matrix
 ```
@@ -86,10 +87,11 @@ Tip: filter by tag when assigning specialized work:
 ```bash
 GET /api/tasks?project_id=...&status=READY&tag=env:api&view=agent&format=matrix
 ```
-7. Workers link conversation summaries and decisions to task-linked context notes:
+8. Workers link conversation summaries and decisions to task-linked context notes:
 ```bash
 POST /api/context-notes
 ```
+9. When tickets are exhausted, run integrated endgoal verification. If not achieved, create remediation tickets and continue the loop.
 
 ## API Notes
 
@@ -140,7 +142,7 @@ Use the dashboard docs page (`/docs` tab: Prompt Generator):
 3. Copy the generated prompt.
 4. Start a fresh session and run the startup verification prompt.
 5. Confirm the model responds with `AGENTIC_MANAGER_PROMPT_ACTIVE` before real work.
-6. Follow the runtime lifecycle in the prompt: plan -> ticketize -> claim-next execution -> summarize -> DONE.
+6. Follow the runtime lifecycle in the prompt: set endgoal -> ticketize -> claim-next execution -> verify endgoal -> retry until achieved.
 
 ## Security Baseline
 

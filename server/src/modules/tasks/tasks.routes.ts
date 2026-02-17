@@ -64,6 +64,7 @@ export default async function taskRoutes(app: FastifyInstance) {
         required: ["project_id"],
         properties: {
           project_id: { type: "string", format: "uuid" },
+          endgoal_id: { type: "string", format: "uuid" },
           status: { type: "string", description: "Comma-separated statuses or repeated query parameter" },
           role: { type: "string" },
           tag: { type: "string", description: "Comma-separated tags or repeated query parameter" },
@@ -113,6 +114,7 @@ export default async function taskRoutes(app: FastifyInstance) {
         required: ["project_id"],
         properties: {
           project_id: { type: "string", format: "uuid" },
+          endgoal_id: { type: "string", format: "uuid" },
         },
       },
     },
@@ -133,7 +135,7 @@ export default async function taskRoutes(app: FastifyInstance) {
     schema: {
       tags: ["tasks"],
       summary: "Claim next READY task",
-      description: "Claims the next highest-priority READY task for a project, optionally filtered by role and custom agent identity.",
+      description: "Claims the next highest-priority executable READY task for a project, optionally filtered by endgoal, role, and custom agent identity. Set include_brief=true to return compact rules/context/learnings for the claimed task.",
       security: [{ bearerAuth: [] }],
       body: claimNextTaskJsonSchema,
     },
@@ -201,6 +203,25 @@ export default async function taskRoutes(app: FastifyInstance) {
   }, async (request) => {
     const { id } = request.params as { id: string };
     const data = await taskService.getById(id, request.user.id);
+    return { data };
+  });
+
+  // GET /tasks/:id/agent-brief
+  app.get("/tasks/:id/agent-brief", {
+    schema: {
+      tags: ["tasks"],
+      summary: "Get compact agent execution brief",
+      description: "Returns a compact context bundle for a task: active rules, relevant context notes, relevant learnings, and ticket quality diagnostics.",
+      security: [{ bearerAuth: [] }],
+      params: {
+        type: "object",
+        properties: { id: { type: "string", format: "uuid" } },
+        required: ["id"],
+      },
+    },
+  }, async (request) => {
+    const { id } = request.params as { id: string };
+    const data = await taskService.getAgentBrief(id, request.user.id);
     return { data };
   });
 

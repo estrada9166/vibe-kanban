@@ -9,6 +9,9 @@ export const TASK_STATUS = {
   DONE: "DONE",
 } as const;
 
+export const ENDGOAL_STATUSES = ["DRAFT", "ACTIVE", "DONE", "FAILED", "PAUSED"] as const;
+export type EndgoalStatus = (typeof ENDGOAL_STATUSES)[number];
+
 export const PRIORITIES = [1, 2, 3, 4, 5] as const;
 export type Priority = (typeof PRIORITIES)[number];
 

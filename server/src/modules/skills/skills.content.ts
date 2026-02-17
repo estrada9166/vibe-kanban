@@ -90,22 +90,25 @@ JWT tokens expire after **7 days** by default. Every authenticated response incl
 
 ---
 
-## Task Workflow
+## Endgoals and Task Workflow
 
-Agentic Manager is built for **planner + worker** execution:
+Agentic Manager is built for **endgoal -> planner -> worker** execution:
 
-- Planner (human or planner agent) converts goals into executable tickets.
+- Planner (human or planner agent) sets one active endgoal in the \`/api/endgoals\` runtime.
+- Planner converts the endgoal into executable READY tickets.
 - Worker agents claim READY tasks, execute one ticket at a time, and keep status/context updated.
 - The board is the source of truth. No ticket means no execution.
 
 The recommended workflow is:
 
 1. **Register** or **Login** to get a JWT token
-2. **Read rules + context** before implementation
-3. **Planner creates READY tasks** with role, priority, dependencies, tags, and exit criteria
-4. **Workers claim via claim-next** to avoid races
-5. **Workers update progress + notes** (including conversation summary)
-6. **Complete** the task by setting status to DONE
+2. **Create/confirm active endgoal** via \`/api/endgoals\` (\`status=ACTIVE\`)
+3. **Read rules + context** before implementation
+4. **Planner creates READY tasks** with role, priority, dependencies, tags, exit criteria, and test steps
+5. **Workers claim via claim-next** to avoid races
+6. **Workers update progress + notes** (including conversation summary)
+7. **Verify the endgoal outcome** when tickets are exhausted
+8. **Retry with remediation tickets** until endgoal is achieved
 
 ### Task Statuses
 | Status | Description |
@@ -139,6 +142,7 @@ Content-Type: application/json
 
 {
   "project_id": "uuid",
+  "endgoal_id": "active-endgoal-uuid",
   "tasks": [
     {
       "title": "Set up database schema and migration plan",
@@ -146,7 +150,7 @@ Content-Type: application/json
       "priority": 1,
       "status": "READY",
       "role": "backend-developer",
-      "tags": ["domain:data", "env:api", "code:src/db"],
+      "tags": ["endgoal:auth-hardening-v1", "domain:data", "env:api", "code:src/db"],
       "exit_criteria": "Schema migrated and validated in local environment",
       "test_steps": "pnpm --filter @agentic-manager/server build\\npnpm --filter @agentic-manager/server test"
     },
@@ -156,7 +160,7 @@ Content-Type: application/json
       "priority": 2,
       "status": "READY",
       "role": "backend-developer",
-      "tags": ["domain:tasks", "env:api", "code:src/modules/tasks"],
+      "tags": ["endgoal:auth-hardening-v1", "domain:tasks", "env:api", "code:src/modules/tasks"],
       "depends_on": ["{{0}}"],
       "exit_criteria": "Endpoints satisfy contract and dependency checks",
       "test_steps": "pnpm --filter @agentic-manager/server test\\ncurl -s http://localhost:1234/health"
@@ -172,6 +176,8 @@ The \`depends_on\` field supports:
 High-detail ticket guidance:
 - Include as much actionable detail as possible in \`description\` (scope, constraints, assumptions, touched modules/files).
 - Always include strong \`exit_criteria\` and concrete \`test_steps\` for executable tasks.
+- Include \`endgoal_id\` for all goal-scoped execution tickets.
+- Include one shared \`endgoal:<key>\` tag across all related tickets.
 - Use structured tags (\`domain:\`, \`env:\`, \`code:\`, \`runtime:\`) for agent routing.
 
 #### List tasks
@@ -238,6 +244,13 @@ Content-Type: application/json
 }
 \`\`\`
 
+#### Verify endgoal completion (required gate)
+When no claimable work remains for an active \`endgoal_id\`:
+- Run integrated acceptance checks from the endgoal record.
+- Write an \`ENDGOAL_VERIFICATION\` context note with evidence.
+- If achieved, patch \`/api/endgoals/:id\` with \`status=DONE\`.
+- If not achieved, create remediation READY tickets and continue claim-next.
+
 ---
 
 ### Agents
@@ -298,6 +311,12 @@ Store durable context, business logic, implementation details, decisions, and co
 - \`DECISION\` — architectural or implementation decisions with rationale
 - \`IMPLEMENTATION_DETAIL\` — technical details, gotchas, patterns
 - \`CONVERSATION_SUMMARY\` — handoff summaries linked to tasks
+
+#### Endgoal API contract (recommended)
+- use \`POST /api/endgoals\` to create the active goal record
+- keep \`status=ACTIVE\` while agents are executing tasks
+- associate execution tickets using \`tasks.endgoal_id\`
+- patch \`/api/endgoals/:id\` to \`status=DONE\` once final acceptance checks pass
 
 #### Create a context note
 \`\`\`
@@ -439,20 +458,22 @@ Error response format:
 
 ## Best Practices for AI Agents
 
-1. **Plan then ticketize**: convert goals into READY tasks before execution
-2. **No ticket, no execution**: workers should not do free-form unticketed work
-3. **Use high-detail tickets**: include scope, constraints, assumptions, and touched modules/files in \`description\`
-4. **Always set \`exit_criteria\` + \`test_steps\`** for executable tasks
-5. **Use batch create + dependencies** with \`{{index}}\` syntax for sequenced implementation
-6. **Claim via \`POST /api/tasks/claim-next\`** to avoid race conditions
-7. **Use structured tags** (\`code:\`, \`env:\`, \`domain:\`, \`runtime:\`) for agent routing
-8. **Check dependencies** before claiming — use GET /api/tasks/:id to see blocked_by
+1. **Set an active endgoal first**: no implementation before an ACTIVE record exists in \`/api/endgoals\`
+2. **Ticketize from the endgoal**: convert outcome requirements into READY tasks before execution
+3. **No ticket, no execution**: workers should not do free-form unticketed work
+4. **Use high-detail tickets**: include scope, constraints, assumptions, and touched modules/files in \`description\`
+5. **Always set \`exit_criteria\` + \`test_steps\`** for executable tasks
+6. **Use batch create + dependencies** with \`{{index}}\` syntax for sequenced implementation
+7. **Claim via \`POST /api/tasks/claim-next\`** to avoid race conditions
+8. **Use \`endgoal_id\` + shared \`endgoal:<key>\` tags** and structured routing tags (\`code:\`, \`env:\`, \`domain:\`, \`runtime:\`)
 9. **Set rules as critical** for invariants that must never be violated
 10. **Update task summary + context notes** so the next agent can continue without re-discovery
 11. **Link CONVERSATION_SUMMARY notes to task_id** for durable handoffs
 12. **Use matrix responses** (\`view=agent&format=matrix\`) for low-token polling loops
-13. **Use pagination** for large result sets — don't load everything at once
-14. **Handle 409 on claim** gracefully — another agent may have claimed it first
+13. **Verify the endgoal outcome** when tickets are done; do not stop on ticket completion alone
+14. **Retry with remediation tickets** if endgoal checks fail
+15. **Use pagination** for large result sets — don't load everything at once
+16. **Handle 409 on claim** gracefully — another agent may have claimed it first
 
 ---
 

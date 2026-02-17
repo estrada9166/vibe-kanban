@@ -3,6 +3,7 @@ export type TaskStatus = "BACKLOG" | "READY" | "IN_PROGRESS" | "REVIEW" | "DONE"
 export interface Task {
   id: string;
   project_id: string;
+  endgoal_id: string | null;
   title: string;
   description: string | null;
   status: TaskStatus;
@@ -41,6 +42,7 @@ export interface TaskDependency {
 
 export interface CreateTaskInput {
   project_id: string;
+  endgoal_id?: string;
   title: string;
   description?: string;
   status?: TaskStatus;
@@ -56,6 +58,7 @@ export interface CreateTaskInput {
 
 export interface UpdateTaskInput {
   title?: string;
+  endgoal_id?: string | null;
   description?: string | null;
   status?: TaskStatus;
   priority?: number;
@@ -71,6 +74,7 @@ export interface UpdateTaskInput {
 
 export interface TaskFilters {
   project_id?: string;
+  endgoal_id?: string;
   status?: TaskStatus | TaskStatus[];
   priority?: number;
   agent?: string;
@@ -91,19 +95,74 @@ export interface ClaimTaskInput {
 
 export interface ClaimNextTaskInput {
   project_id: string;
+  endgoal_id?: string;
   role?: string;
   agent_identity?: string;
+  include_brief?: boolean;
+}
+
+export interface TaskReadinessDiagnostics {
+  ready_total: number;
+  ready_executable: number;
+  ready_missing_spec: number;
+  missing_fields_required: ("description" | "tags" | "exit_criteria" | "test_steps")[];
+}
+
+export interface AgentBriefRule {
+  id: string;
+  content: string;
+  category: string | null;
+  severity: string;
+}
+
+export interface AgentBriefContextNote {
+  id: string;
+  task_id: string | null;
+  title: string;
+  note_type: string;
+  content: string;
+  tags: string[];
+  updated_at: string;
+}
+
+export interface AgentBriefLearning {
+  id: string;
+  content: string;
+  tags: string[];
+  source: string | null;
+  updated_at: string;
+}
+
+export interface AgentExecutionBrief {
+  task: Task;
+  generated_at: string;
+  quality: {
+    executable: boolean;
+    missing_fields: ("description" | "tags" | "exit_criteria" | "test_steps")[];
+  };
+  active_rules: AgentBriefRule[];
+  context_notes: AgentBriefContextNote[];
+  learnings: AgentBriefLearning[];
+  context_budget: {
+    rules: number;
+    context_notes: number;
+    learnings: number;
+  };
 }
 
 export interface ClaimNextTaskResult {
   claimed: boolean;
   reason: "CLAIMED" | "NO_READY_TASKS" | "NO_UNCLAIMED_TASKS";
   task: Task | null;
+  endgoal_id?: string | null;
+  brief?: AgentExecutionBrief | null;
+  diagnostics?: TaskReadinessDiagnostics;
 }
 
 export interface AgentDemandRole {
   role: string;
   ready_count: number;
+  ready_missing_spec_count?: number;
   backlog_count: number;
   in_progress_count: number;
   active_agents: number;

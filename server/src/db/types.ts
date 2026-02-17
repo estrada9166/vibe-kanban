@@ -50,6 +50,7 @@ export interface AgentsTable {
 export interface TasksTable {
   id: Generated<string>;
   project_id: string;
+  endgoal_id: string | null;
   title: string;
   description: string | null;
   status: Generated<string>;
@@ -74,6 +75,21 @@ export interface TaskDependenciesTable {
   task_id: string;
   depends_on_id: string;
   created_at: Generated<Date>;
+}
+
+export interface EndgoalsTable {
+  id: Generated<string>;
+  project_id: string;
+  created_by: string;
+  title: string;
+  description: string | null;
+  status: Generated<string>;
+  acceptance_criteria: string | null;
+  verification_notes: string | null;
+  metadata: Generated<Record<string, unknown>>;
+  completed_at: Date | null;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
 }
 
 export interface LearningsTable {
@@ -144,6 +160,7 @@ export interface Database {
   users: UsersTable;
   projects: ProjectsTable;
   agents: AgentsTable;
+  endgoals: EndgoalsTable;
   tasks: TasksTable;
   task_dependencies: TaskDependenciesTable;
   learnings: LearningsTable;

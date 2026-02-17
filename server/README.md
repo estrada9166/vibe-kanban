@@ -48,14 +48,16 @@ Seed behavior:
 - `pnpm --filter server seed` is non-destructive and idempotent.
 - Use `pnpm --filter server seed:reset-demo` (or `SEED_RESET_DEMO=true`) only when you want to reset demo project data.
 
-## Operating Model (Planner + Workers)
+## Operating Model (Endgoal + Planner + Workers)
 
-1. Planner (human or planner agent) converts goals into READY tasks with high detail: role, priority, dependencies, tags, explicit exit criteria, and test steps.
-2. Workers read rules/context/learnings first.
-3. Workers claim via `POST /api/tasks/claim-next` (Redis lock avoids race conditions).
-4. Workers execute one claimed ticket at a time and keep status/summaries updated.
-5. Workers store decisions and `CONVERSATION_SUMMARY` notes in `context-notes` linked by `task_id`.
-6. Workers poll with `view=agent&format=matrix` for token-efficient loops.
+1. Planner (human or planner agent) stores one active endgoal in `context-notes` (`ENDGOAL` + `state:active` + `endgoal:<key>`).
+2. Planner converts endgoal into READY tasks with high detail: role, priority, dependencies, tags, explicit exit criteria, and test steps.
+3. Workers read rules/context/learnings first.
+4. Workers claim via `POST /api/tasks/claim-next` (Redis lock avoids race conditions).
+5. Workers execute one claimed ticket at a time and keep status/summaries updated.
+6. Workers store decisions and `CONVERSATION_SUMMARY` notes in `context-notes` linked by `task_id`.
+7. Workers poll with `view=agent&format=matrix` for token-efficient loops.
+8. When no claimable work remains, agents verify endgoal acceptance checks. If unmet, they create remediation tickets and continue.
 
 ## Key Agent Endpoints
 

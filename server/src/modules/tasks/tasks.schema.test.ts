@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { listTasksQuerySchema } from "./tasks.schema.js";
 
 const PROJECT_ID = "11111111-1111-4111-8111-111111111111";
+const ENDGOAL_ID = "22222222-2222-4222-8222-222222222222";
 
 describe("listTasksQuerySchema", () => {
   it("accepts repeated status query params and search", () => {
@@ -46,5 +47,16 @@ describe("listTasksQuerySchema", () => {
     });
 
     expect(parsed.tag).toEqual(["env:api", "code:src/modules/tasks,domain:billing"]);
+  });
+
+  it("accepts endgoal_id filters", () => {
+    const parsed = listTasksQuerySchema.parse({
+      project_id: PROJECT_ID,
+      endgoal_id: ENDGOAL_ID,
+      status: "READY",
+    });
+
+    expect(parsed.endgoal_id).toBe(ENDGOAL_ID);
+    expect(parsed.status).toBe("READY");
   });
 });

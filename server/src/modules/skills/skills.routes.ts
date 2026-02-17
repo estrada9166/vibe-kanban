@@ -38,6 +38,9 @@ export default async function skillsRoutes(app: FastifyInstance) {
   }, async (_request, reply) => {
     const skillMd = readSkillFile("SKILL.md");
     const apiGuide = readSkillFile("references/api-guide.md");
+    const endgoalsPlaybook = readSkillFile("references/endgoals-playbook.md");
+    const bootstrapScript = readSkillFile("scripts/bootstrap-runtime.sh");
+    const setEndgoalScript = readSkillFile("scripts/set-endgoal.sh");
     const syncScript = readSkillFile("scripts/sync-learnings.sh");
 
     if (!skillMd) {
@@ -49,10 +52,13 @@ export default async function skillsRoutes(app: FastifyInstance) {
 
     return reply.send({
       skill: "agentic-manager",
-      description: "Claude Code skill for operating Agentic Manager",
+      description: "Claude Code skill for operating Agentic Manager with an endgoal-driven autonomous loop",
       files: {
         "skills/agentic-manager/SKILL.md": skillMd,
         ...(apiGuide ? { "skills/agentic-manager/references/api-guide.md": apiGuide } : {}),
+        ...(endgoalsPlaybook ? { "skills/agentic-manager/references/endgoals-playbook.md": endgoalsPlaybook } : {}),
+        ...(bootstrapScript ? { "skills/agentic-manager/scripts/bootstrap-runtime.sh": bootstrapScript } : {}),
+        ...(setEndgoalScript ? { "skills/agentic-manager/scripts/set-endgoal.sh": setEndgoalScript } : {}),
         ...(syncScript ? { "skills/agentic-manager/scripts/sync-learnings.sh": syncScript } : {}),
       },
       install_script: `#!/usr/bin/env bash

@@ -146,6 +146,36 @@ describe("Tasks Module", () => {
       expect(task.test_steps).toBe("npm test");
       expect(task.role).toBe("backend-developer");
     });
+
+    it("creates tasks linked to an endgoal", async () => {
+      const endgoalRes = await app.inject({
+        method: "POST",
+        url: "/api/endgoals",
+        headers: authHeader(token),
+        payload: {
+          project_id: projectId,
+          title: "Task association goal",
+          status: "ACTIVE",
+        },
+      });
+      expect(endgoalRes.statusCode).toBe(201);
+      const endgoal = JSON.parse(endgoalRes.body).data;
+
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/tasks",
+        headers: authHeader(token),
+        payload: {
+          project_id: projectId,
+          endgoal_id: endgoal.id,
+          tasks: [{ title: "Goal-linked task", status: "READY" }],
+        },
+      });
+
+      expect(res.statusCode).toBe(201);
+      const body = JSON.parse(res.body);
+      expect(body.data[0].endgoal_id).toBe(endgoal.id);
+    });
   });
 
   describe("GET /api/tasks", () => {
@@ -282,6 +312,68 @@ describe("Tasks Module", () => {
 
       expect(res.statusCode).toBe(404);
     });
+
+    it("returns a compact agent brief with rules, context, and learnings", async () => {
+      const task = await createTask(app, token, projectId, {
+        title: "Brief Task",
+        description: "Implement agent brief endpoint",
+        tags: ["domain:agents", "env:api"],
+        exit_criteria: "Brief endpoint responds with relevant context",
+        test_steps: "pnpm --filter server test",
+      });
+
+      await app.inject({
+        method: "POST",
+        url: "/api/rules",
+        headers: authHeader(token),
+        payload: {
+          project_id: projectId,
+          content: "Always verify task exit criteria before DONE",
+          severity: "critical",
+          category: "execution",
+        },
+      });
+
+      await app.inject({
+        method: "POST",
+        url: "/api/context-notes",
+        headers: authHeader(token),
+        payload: {
+          project_id: projectId,
+          task_id: task.id,
+          title: "Execution decision",
+          content: "Use compact context for worker loops",
+          note_type: "DECISION",
+          tags: ["domain:agents", "runtime:worker"],
+        },
+      });
+
+      await app.inject({
+        method: "POST",
+        url: "/api/learnings",
+        headers: authHeader(token),
+        payload: {
+          project_id: projectId,
+          content: "Agent briefs reduce repeated context payload",
+          tags: ["domain:agents", "runtime:worker"],
+          source: "task-completion",
+        },
+      });
+
+      const res = await app.inject({
+        method: "GET",
+        url: `/api/tasks/${task.id}/agent-brief`,
+        headers: authHeader(token),
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = JSON.parse(res.body);
+      expect(body.data.task.id).toBe(task.id);
+      expect(body.data.quality.executable).toBe(true);
+      expect(body.data.active_rules.length).toBeGreaterThan(0);
+      expect(body.data.context_notes.length).toBeGreaterThan(0);
+      expect(body.data.learnings.length).toBeGreaterThan(0);
+    });
   });
 
   describe("PATCH /api/tasks/:id", () => {
@@ -326,6 +418,53 @@ describe("Tasks Module", () => {
       const body = JSON.parse(res.body);
       expect(body.data.status).toBe("DONE");
       expect(body.data.completed_at).toBeDefined();
+    });
+
+    it("auto-syncs completion summary to context notes and learnings", async () => {
+      const task = await createTask(app, token, projectId, {
+        title: "Auto learning task",
+        status: "READY",
+      });
+
+      await app.inject({
+        method: "POST",
+        url: `/api/tasks/${task.id}/claim`,
+        headers: authHeader(token),
+      });
+
+      const doneRes = await app.inject({
+        method: "PATCH",
+        url: `/api/tasks/${task.id}`,
+        headers: authHeader(token),
+        payload: {
+          status: "DONE",
+          summary: "Implemented auto-sync and verified with integration tests.",
+        },
+      });
+      expect(doneRes.statusCode).toBe(200);
+
+      const notesRes = await app.inject({
+        method: "GET",
+        url: `/api/context-notes?task_id=${task.id}&note_type=CONVERSATION_SUMMARY`,
+        headers: authHeader(token),
+      });
+      expect(notesRes.statusCode).toBe(200);
+      const notesBody = JSON.parse(notesRes.body);
+      expect(notesBody.data.length).toBeGreaterThan(0);
+
+      const learningsRes = await app.inject({
+        method: "GET",
+        url: `/api/learnings?project_id=${projectId}&search=Auto%20learning%20task`,
+        headers: authHeader(token),
+      });
+      expect(learningsRes.statusCode).toBe(200);
+      const learningsBody = JSON.parse(learningsRes.body);
+      const autoLearning = learningsBody.data.find(
+        (learning: { source: string | null; metadata?: Record<string, unknown> }) =>
+          learning.source === "task-completion" &&
+          learning.metadata?.source_task_id === task.id,
+      );
+      expect(autoLearning).toBeDefined();
     });
   });
 
@@ -399,8 +538,24 @@ describe("Tasks Module", () => {
       // Use a fresh project for clean state
       const freshProject = await createProject(app, token);
 
-      await createTask(app, token, freshProject.id, { title: "Low", priority: 5, status: "READY" });
-      await createTask(app, token, freshProject.id, { title: "High", priority: 1, status: "READY" });
+      await createTask(app, token, freshProject.id, {
+        title: "Low",
+        priority: 5,
+        status: "READY",
+        description: "Low-priority executable task",
+        tags: ["env:api"],
+        exit_criteria: "Low task done",
+        test_steps: "pnpm --filter server test",
+      });
+      await createTask(app, token, freshProject.id, {
+        title: "High",
+        priority: 1,
+        status: "READY",
+        description: "High-priority executable task",
+        tags: ["env:api", "domain:tasks"],
+        exit_criteria: "High task done",
+        test_steps: "pnpm --filter server test",
+      });
 
       const res = await app.inject({
         method: "POST",
@@ -409,6 +564,7 @@ describe("Tasks Module", () => {
         payload: {
           project_id: freshProject.id,
           agent_identity: "auto-worker",
+          include_brief: true,
         },
       });
 
@@ -418,6 +574,8 @@ describe("Tasks Module", () => {
       expect(body.data.reason).toBe("CLAIMED");
       expect(body.data.task.title).toBe("High");
       expect(body.data.task.priority).toBe(1);
+      expect(body.data.brief).toBeDefined();
+      expect(body.data.brief.task.id).toBe(body.data.task.id);
     });
 
     it("returns NO_READY_TASKS when none available", async () => {
@@ -442,8 +600,24 @@ describe("Tasks Module", () => {
     it("filters by role", async () => {
       const roleProject = await createProject(app, token);
 
-      await createTask(app, token, roleProject.id, { title: "Backend Task", role: "backend", status: "READY" });
-      await createTask(app, token, roleProject.id, { title: "Frontend Task", role: "frontend", status: "READY" });
+      await createTask(app, token, roleProject.id, {
+        title: "Backend Task",
+        role: "backend",
+        status: "READY",
+        description: "Backend executable ticket",
+        tags: ["env:api", "domain:backend"],
+        exit_criteria: "Backend complete",
+        test_steps: "pnpm --filter server test",
+      });
+      await createTask(app, token, roleProject.id, {
+        title: "Frontend Task",
+        role: "frontend",
+        status: "READY",
+        description: "Frontend executable ticket",
+        tags: ["env:web", "domain:frontend"],
+        exit_criteria: "Frontend complete",
+        test_steps: "pnpm --filter client lint",
+      });
 
       const res = await app.inject({
         method: "POST",
@@ -459,6 +633,100 @@ describe("Tasks Module", () => {
       const body = JSON.parse(res.body);
       expect(body.data.claimed).toBe(true);
       expect(body.data.task.role).toBe("frontend");
+    });
+
+    it("returns diagnostics when READY tasks are missing execution specs", async () => {
+      const diagnosticsProject = await createProject(app, token);
+
+      await createTask(app, token, diagnosticsProject.id, {
+        title: "Spec gap task",
+        status: "READY",
+      });
+
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/tasks/claim-next",
+        headers: authHeader(token),
+        payload: {
+          project_id: diagnosticsProject.id,
+          agent_identity: "diag-worker",
+          include_brief: true,
+        },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = JSON.parse(res.body);
+      expect(body.data.claimed).toBe(false);
+      expect(body.data.reason).toBe("NO_READY_TASKS");
+      expect(body.data.diagnostics.ready_total).toBe(1);
+      expect(body.data.diagnostics.ready_missing_spec).toBe(1);
+      expect(body.data.diagnostics.ready_executable).toBe(0);
+    });
+
+    it("automatically scopes claim-next to the ACTIVE endgoal when present", async () => {
+      const scopedProject = await createProject(app, token);
+
+      const activeGoalRes = await app.inject({
+        method: "POST",
+        url: "/api/endgoals",
+        headers: authHeader(token),
+        payload: {
+          project_id: scopedProject.id,
+          title: "Scoped active goal",
+          status: "ACTIVE",
+        },
+      });
+      expect(activeGoalRes.statusCode).toBe(201);
+      const activeGoal = JSON.parse(activeGoalRes.body).data;
+
+      const pausedGoalRes = await app.inject({
+        method: "POST",
+        url: "/api/endgoals",
+        headers: authHeader(token),
+        payload: {
+          project_id: scopedProject.id,
+          title: "Paused goal",
+          status: "PAUSED",
+        },
+      });
+      expect(pausedGoalRes.statusCode).toBe(201);
+      const pausedGoal = JSON.parse(pausedGoalRes.body).data;
+
+      await createTask(app, token, scopedProject.id, {
+        title: "Paused goal task",
+        endgoal_id: pausedGoal.id,
+        status: "READY",
+        description: "ready",
+        tags: ["env:api"],
+        exit_criteria: "done",
+        test_steps: "echo ok",
+      });
+
+      await createTask(app, token, scopedProject.id, {
+        title: "Active goal task",
+        endgoal_id: activeGoal.id,
+        status: "READY",
+        description: "ready",
+        tags: ["env:api"],
+        exit_criteria: "done",
+        test_steps: "echo ok",
+      });
+
+      const res = await app.inject({
+        method: "POST",
+        url: "/api/tasks/claim-next",
+        headers: authHeader(token),
+        payload: {
+          project_id: scopedProject.id,
+          agent_identity: "goal-worker",
+        },
+      });
+
+      expect(res.statusCode).toBe(200);
+      const body = JSON.parse(res.body);
+      expect(body.data.claimed).toBe(true);
+      expect(body.data.endgoal_id).toBe(activeGoal.id);
+      expect(body.data.task.endgoal_id).toBe(activeGoal.id);
     });
   });
 

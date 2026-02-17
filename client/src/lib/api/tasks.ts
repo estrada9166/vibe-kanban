@@ -9,6 +9,7 @@ import type {
   ClaimNextTaskInput,
   ClaimNextTaskResult,
   AgentDemand,
+  AgentExecutionBrief,
 } from "@/lib/types";
 import { apiClient } from "./client";
 
@@ -37,6 +38,9 @@ export const tasksApi = {
 
   claimNext: (input: ClaimNextTaskInput) =>
     apiClient.post<{ data: ClaimNextTaskResult }>("/api/tasks/claim-next", input).then((res) => res.data),
+
+  agentBrief: (taskId: string) =>
+    apiClient.get<{ data: AgentExecutionBrief }>(`/api/tasks/${taskId}/agent-brief`).then((res) => res.data),
 
   agentDemand: (projectId: string) =>
     apiClient.get<{ data: AgentDemand }>("/api/tasks/agent-demand", { project_id: projectId }).then((res) => res.data),

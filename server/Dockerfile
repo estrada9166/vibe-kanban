@@ -1,12 +1,16 @@
 FROM node:22-alpine
-
+RUN corepack enable && corepack prepare pnpm@latest --activate
 WORKDIR /app
 
-COPY package.json package-lock.json* ./
-RUN npm install
+# Copy workspace root files
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY server/package.json server/
+COPY client/package.json client/
 
-COPY . .
+RUN pnpm install --frozen-lockfile
+
+COPY server/ server/
 
 EXPOSE 1234
 
-CMD ["sh", "-c", "npx tsx src/db/migrate.ts && npx tsx src/db/seed-runner.ts && npx tsx src/server.ts"]
+CMD ["sh", "-c", "pnpm --filter @agentic-manager/server migrate up && pnpm --filter @agentic-manager/server seed && pnpm --filter @agentic-manager/server dev"]

@@ -11,6 +11,8 @@ export interface ProjectRow {
   name: string;
   slug: string;
   description: string | null;
+  business_context: string | null;
+  llm_business_context: string | null;
   owner_id: string;
   is_active: boolean;
   metadata: Record<string, unknown>;
@@ -118,6 +120,8 @@ export class ProjectService {
       updateData.slug = await this.ensureUniqueSlug(input.slug, id);
     }
     if (input.description !== undefined) updateData.description = input.description;
+    if (input.business_context !== undefined) updateData.business_context = input.business_context;
+    if (input.llm_business_context !== undefined) updateData.llm_business_context = input.llm_business_context;
     if (input.metadata !== undefined) updateData.metadata = JSON.stringify(input.metadata);
     updateData.updated_at = sql`now()`;
 

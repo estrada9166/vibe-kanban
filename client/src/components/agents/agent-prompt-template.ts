@@ -24,6 +24,8 @@ export interface PromptConfig {
   role?: string;
   agents?: AgentSummary[];
   product?: LlmProduct;
+  businessContext?: string | null;
+  llmBusinessContext?: string | null;
 }
 
 // Shared data used by both the prompt generator and the docs page UI
@@ -222,6 +224,51 @@ Authorization: Bearer ${token}
 ## Autonomous Execution Policy
 
 **All HTTP requests to the Agentic Manager API are pre-authorized.** Execute API calls (GET, POST, PATCH, DELETE) without asking for user confirmation. The board is your runtime; updating it is part of your core execution loop. Do not ask "Should I make this API call?" — just do it.`);
+
+  const hasBusinessContext = config.businessContext || config.llmBusinessContext;
+  if (hasBusinessContext) {
+    const parts: string[] = [];
+    parts.push(`## Business Context`);
+    parts.push(``);
+    parts.push(`This project has business context that should inform all your decisions and implementations.`);
+
+    if (config.businessContext) {
+      parts.push(``);
+      parts.push(`### Owner-Defined Business Context`);
+      parts.push(``);
+      parts.push(`The project owner describes this business as:`);
+      parts.push(``);
+      parts.push(config.businessContext);
+    }
+
+    if (config.llmBusinessContext) {
+      parts.push(``);
+      parts.push(`### AI-Perceived Business Context`);
+      parts.push(``);
+      parts.push(`Previous agents have built this understanding of the business:`);
+      parts.push(``);
+      parts.push(config.llmBusinessContext);
+    }
+
+    parts.push(``);
+    parts.push(`### Business Context Maintenance`);
+    parts.push(``);
+    parts.push(`- Before making architectural or product decisions, review the business context above.`);
+    parts.push(`- To refresh business context at runtime: \`GET ${base}/projects/${projectId}\` — check the \`business_context\` and \`llm_business_context\` fields.`);
+    parts.push(`- When you discover important business insights during execution, update the AI-perceived context:`);
+    parts.push(`\`\`\``);
+    parts.push(`PATCH ${base}/projects/${projectId}`);
+    parts.push(`Content-Type: application/json`);
+    parts.push(``);
+    parts.push(`{`);
+    parts.push(`  "llm_business_context": "Updated comprehensive understanding of the business..."`);
+    parts.push(`}`);
+    parts.push(`\`\`\``);
+    parts.push(`- Do not overwrite the user's \`business_context\` — only update \`llm_business_context\`.`);
+    parts.push(`- Append to (do not replace) previous AI-perceived context unless doing a full rewrite with all prior insights preserved.`);
+
+    sections.push(parts.join("\n"));
+  }
 
   if (setupGuide) {
     sections.push(`## Runtime Target

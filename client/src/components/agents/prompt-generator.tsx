@@ -57,6 +57,8 @@ export function PromptGenerator() {
       role: role || undefined,
       agents: includeAgents ? agentSummaries : undefined,
       product,
+      businessContext: project.business_context,
+      llmBusinessContext: project.llm_business_context,
     });
   }, [token, project, role, includeAgents, agentSummaries, product]);
 

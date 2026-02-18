@@ -11,6 +11,8 @@ export const updateProjectSchema = z.object({
   name: z.string().min(1).max(100).optional(),
   slug: z.string().min(1).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
   description: z.string().max(500).nullable().optional(),
+  business_context: z.string().max(10_000).nullable().optional(),
+  llm_business_context: z.string().max(10_000).nullable().optional(),
   metadata: z.record(z.unknown()).optional(),
 });
 

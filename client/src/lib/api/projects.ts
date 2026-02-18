@@ -6,6 +6,8 @@ export interface Project {
   name: string;
   slug: string;
   description: string | null;
+  business_context: string | null;
+  llm_business_context: string | null;
   owner_id: string;
   is_active: boolean;
   metadata: Record<string, unknown>;
@@ -23,6 +25,8 @@ export interface UpdateProjectInput {
   name?: string;
   slug?: string;
   description?: string | null;
+  business_context?: string | null;
+  llm_business_context?: string | null;
   metadata?: Record<string, unknown>;
 }
 

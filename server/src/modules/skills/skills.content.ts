@@ -130,6 +130,39 @@ The recommended workflow is:
 
 ---
 
+## Business Context
+
+Projects can include business context fields that agents should reference when making decisions:
+
+- \`business_context\`: written by the project owner describing the business, product, customers, and domain constraints.
+- \`llm_business_context\`: written by AI agents as they develop understanding of the business during task execution.
+
+### Reading business context
+Both fields are returned in project details:
+\`\`\`
+GET /api/projects/:id
+Authorization: Bearer <token>
+\`\`\`
+
+### Updating AI-perceived context
+When you discover meaningful business insights during execution, update the AI-perceived context:
+\`\`\`
+PATCH /api/projects/:id
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "llm_business_context": "Comprehensive understanding including prior insights..."
+}
+\`\`\`
+
+Important:
+- Never overwrite \`business_context\` — that is owned by the human.
+- Only update \`llm_business_context\` with your understanding.
+- Preserve prior insights when updating — append or do a full rewrite that includes all prior knowledge.
+
+---
+
 ## Endpoints
 
 ### Tasks

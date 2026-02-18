@@ -23,6 +23,8 @@ export interface ProjectsTable {
   name: string;
   slug: string;
   description: string | null;
+  business_context: string | null;
+  llm_business_context: string | null;
   owner_id: string;
   is_active: Generated<boolean>;
   metadata: Generated<Record<string, unknown>>;

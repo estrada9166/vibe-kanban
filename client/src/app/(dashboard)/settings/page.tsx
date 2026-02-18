@@ -8,6 +8,7 @@ import { Separator } from "@/components/ui/separator";
 import { CopyButton } from "@/components/shared/copy-button";
 import { TokenManager } from "@/components/settings/token-manager";
 import { AccountForm } from "@/components/settings/account-form";
+import { BusinessContextEditor } from "@/components/settings/business-context-editor";
 import { useAuthStore } from "@/lib/stores";
 import { useSelectedProject } from "@/lib/hooks";
 import { authApi } from "@/lib/api";
@@ -73,6 +74,8 @@ export default function SettingsPage() {
         <AccountForm />
         <TokenManager onRegenerate={handleRegenerate} isRegenerating={isRegenerating} />
       </div>
+
+      <BusinessContextEditor />
 
       <Card>
         <CardHeader>

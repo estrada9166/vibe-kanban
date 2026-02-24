@@ -96,15 +96,15 @@ export default function LandingPage() {
             <Zap className="mr-1 h-3 w-3" />
             AI-native project management
           </Badge>
-          <h1 className="max-w-3xl text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
+          <h1 className="animate-fade-in-up max-w-3xl text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
             Task management for{" "}
-            <span className="text-primary">agentic teams</span>
+            <span className="animate-gradient-text">agentic teams</span>
           </h1>
-          <p className="mt-6 max-w-2xl text-lg text-muted-foreground">
+          <p className="animate-hero-subtitle mt-6 max-w-2xl text-lg text-muted-foreground">
             A kanban board and REST API built for AI agents and humans to collaborate.
             Create tasks, assign agents, track progress — all via API or UI.
           </p>
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-4">
+          <div className="animate-hero-cta mt-10 flex flex-wrap items-center justify-center gap-4">
             <Button size="lg" asChild>
               <Link href="/register">
                 Get Started

@@ -107,7 +107,7 @@ export default function LandingPage() {
           <div className="animate-hero-cta mt-10 flex flex-wrap items-center justify-center gap-4">
             <Button size="lg" asChild>
               <Link href="/register">
-                Get Started
+                Start Now
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>
@@ -251,7 +251,7 @@ export default function LandingPage() {
           <div className="mt-8 flex gap-4">
             <Button size="lg" asChild>
               <Link href="/register">
-                Get Started
+                Start Now
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
             </Button>

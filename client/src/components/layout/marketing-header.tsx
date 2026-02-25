@@ -46,7 +46,7 @@ export function MarketingHeader() {
                 <Link href="/login">Log in</Link>
               </Button>
               <Button size="sm" asChild>
-                <Link href="/register">Get Started</Link>
+                <Link href="/register">Start Now</Link>
               </Button>
             </>
           )}
@@ -90,7 +90,7 @@ export function MarketingHeader() {
                   </Button>
                   <Button size="sm" asChild>
                     <Link href="/register" onClick={() => setMobileOpen(false)}>
-                      Get Started
+                      Start Now
                     </Link>
                   </Button>
                 </>

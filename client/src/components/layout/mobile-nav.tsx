@@ -23,7 +23,7 @@ export function MobileNav() {
           <SheetHeader className="border-b border-border px-4 py-4">
             <SheetTitle className="flex items-center gap-2 text-sm font-semibold">
               <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-                VK
+                AM
               </div>
               {siteConfig.name}
             </SheetTitle>

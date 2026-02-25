@@ -18,7 +18,7 @@ export function DashboardSidebar() {
       <div className="flex h-14 items-center justify-between border-b border-border px-3">
         <Link href="/board" className="flex items-center gap-2 font-semibold text-sm">
           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-            VK
+            AM
           </div>
           <span className="truncate">{siteConfig.name}</span>
         </Link>

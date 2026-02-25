@@ -18,7 +18,7 @@ export function MarketingHeader() {
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Link href="/" className="flex items-center gap-2 font-semibold">
           <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
-            VK
+            AM
           </div>
           <span className="hidden sm:inline">{siteConfig.name}</span>
         </Link>

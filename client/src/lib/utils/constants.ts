@@ -9,7 +9,7 @@ export const TASK_STATUSES: {
   { value: "BACKLOG", label: "Backlog", color: "text-gray-500", bgColor: "bg-gray-100 dark:bg-gray-800" },
   { value: "READY", label: "Ready", color: "text-blue-500", bgColor: "bg-blue-100 dark:bg-blue-900/30" },
   { value: "IN_PROGRESS", label: "In Progress", color: "text-amber-500", bgColor: "bg-amber-100 dark:bg-amber-900/30" },
-  { value: "REVIEW", label: "Review", color: "text-purple-500", bgColor: "bg-purple-100 dark:bg-purple-900/30" },
+  { value: "REVIEW", label: "Review", color: "text-orange-500", bgColor: "bg-orange-100 dark:bg-orange-900/30" },
   { value: "DONE", label: "Done", color: "text-green-500", bgColor: "bg-green-100 dark:bg-green-900/30" },
 ];
 
@@ -17,7 +17,7 @@ export const STATUS_COLORS: Record<TaskStatus, { dot: string; text: string; bg: 
   BACKLOG: { dot: "bg-gray-400", text: "text-gray-500", bg: "bg-gray-100 dark:bg-gray-800" },
   READY: { dot: "bg-blue-400", text: "text-blue-500", bg: "bg-blue-100 dark:bg-blue-900/30" },
   IN_PROGRESS: { dot: "bg-amber-400", text: "text-amber-500", bg: "bg-amber-100 dark:bg-amber-900/30" },
-  REVIEW: { dot: "bg-purple-400", text: "text-purple-500", bg: "bg-purple-100 dark:bg-purple-900/30" },
+  REVIEW: { dot: "bg-orange-400", text: "text-orange-500", bg: "bg-orange-100 dark:bg-orange-900/30" },
   DONE: { dot: "bg-green-400", text: "text-green-500", bg: "bg-green-100 dark:bg-green-900/30" },
 };
 

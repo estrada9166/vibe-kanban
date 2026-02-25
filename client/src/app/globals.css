@@ -51,7 +51,7 @@
   --animate-gradient-shift: gradient-shift 4s ease-in-out infinite;
 }
 
-/* Light theme — Linear-inspired near-white with violet accent */
+/* Light theme — Linear-inspired near-white with orange accent */
 :root {
   --radius: 0.5rem;
   --background: #FAFAFA;
@@ -60,7 +60,7 @@
   --card-foreground: #0A0A0A;
   --popover: #FFFFFF;
   --popover-foreground: #0A0A0A;
-  --primary: #7C3AED;
+  --primary: #EA580C;
   --primary-foreground: #FFFFFF;
   --secondary: #F4F4F5;
   --secondary-foreground: #18181B;
@@ -71,23 +71,23 @@
   --destructive: #EF4444;
   --border: #E4E4E7;
   --input: #E4E4E7;
-  --ring: #7C3AED;
-  --chart-1: #7C3AED;
+  --ring: #EA580C;
+  --chart-1: #EA580C;
   --chart-2: #3B82F6;
   --chart-3: #10B981;
   --chart-4: #F59E0B;
   --chart-5: #EF4444;
   --sidebar: #FAFAFA;
   --sidebar-foreground: #0A0A0A;
-  --sidebar-primary: #7C3AED;
+  --sidebar-primary: #EA580C;
   --sidebar-primary-foreground: #FFFFFF;
   --sidebar-accent: #F4F4F5;
   --sidebar-accent-foreground: #18181B;
   --sidebar-border: #E4E4E7;
-  --sidebar-ring: #7C3AED;
+  --sidebar-ring: #EA580C;
 }
 
-/* Dark theme — near-black with violet accent */
+/* Dark theme — near-black with orange accent */
 .dark {
   --background: #0A0A0A;
   --foreground: #FAFAFA;
@@ -95,7 +95,7 @@
   --card-foreground: #FAFAFA;
   --popover: #111111;
   --popover-foreground: #FAFAFA;
-  --primary: #8B5CF6;
+  --primary: #FB923C;
   --primary-foreground: #FFFFFF;
   --secondary: #1C1C1E;
   --secondary-foreground: #FAFAFA;
@@ -106,20 +106,20 @@
   --destructive: #DC2626;
   --border: #27272A;
   --input: #27272A;
-  --ring: #8B5CF6;
-  --chart-1: #8B5CF6;
+  --ring: #FB923C;
+  --chart-1: #FB923C;
   --chart-2: #60A5FA;
   --chart-3: #34D399;
   --chart-4: #FBBF24;
   --chart-5: #F87171;
   --sidebar: #0A0A0A;
   --sidebar-foreground: #FAFAFA;
-  --sidebar-primary: #8B5CF6;
+  --sidebar-primary: #FB923C;
   --sidebar-primary-foreground: #FFFFFF;
   --sidebar-accent: #1C1C1E;
   --sidebar-accent-foreground: #FAFAFA;
   --sidebar-border: #27272A;
-  --sidebar-ring: #8B5CF6;
+  --sidebar-ring: #FB923C;
 }
 
 @layer base {
@@ -157,9 +157,9 @@
   background: linear-gradient(
     90deg,
     var(--primary) 0%,
-    #a78bfa 25%,
-    #c084fc 50%,
-    #a78bfa 75%,
+    #FDBA74 25%,
+    #FB923C 50%,
+    #FDBA74 75%,
     var(--primary) 100%
   );
   background-size: 200% auto;

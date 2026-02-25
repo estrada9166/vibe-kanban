@@ -7,7 +7,7 @@ export function MarketingFooter() {
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 sm:flex-row sm:px-6">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
           <div className="flex h-5 w-5 items-center justify-center rounded bg-primary text-[10px] font-bold text-primary-foreground">
-            VK
+            AM
           </div>
           <span>&copy; {new Date().getFullYear()} {siteConfig.name}</span>
         </div>

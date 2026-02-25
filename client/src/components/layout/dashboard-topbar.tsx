@@ -43,7 +43,7 @@ export function DashboardTopbar() {
         .join("")
         .toUpperCase()
         .slice(0, 2)
-    : user?.username?.slice(0, 2).toUpperCase() ?? "VK";
+    : user?.username?.slice(0, 2).toUpperCase() ?? "AM";
 
   const handleLogout = () => {
     logout();

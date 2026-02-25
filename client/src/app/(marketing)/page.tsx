@@ -92,7 +92,7 @@ export default function LandingPage() {
       <section className="relative overflow-hidden border-b border-border">
         <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-primary/5" />
         <div className="relative mx-auto flex max-w-6xl flex-col items-center px-4 py-24 text-center sm:px-6 sm:py-32">
-          <Badge variant="secondary" className="mb-6">
+          <Badge variant="secondary" className="mb-6 animate-fade-in-up">
             <Zap className="mr-1 h-3 w-3" />
             AI-native project management
           </Badge>

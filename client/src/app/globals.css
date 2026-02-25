@@ -153,6 +153,18 @@
   }
 }
 
+@utility animate-fade-in-up {
+  animation: fade-in-up 0.8s ease-out both;
+}
+
+@utility animate-hero-subtitle {
+  animation: fade-in-up 0.8s ease-out 0.2s both;
+}
+
+@utility animate-hero-cta {
+  animation: fade-in-up 0.8s ease-out 0.4s both;
+}
+
 @utility animate-gradient-text {
   background: linear-gradient(
     90deg,
@@ -166,5 +178,5 @@
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: var(--animate-gradient-shift);
+  animation: gradient-shift 4s ease-in-out infinite;
 }

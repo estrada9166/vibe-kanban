@@ -20,28 +20,30 @@ import {
   TASK_QUERY_PARAMS,
   ERROR_CODES,
 } from "@/components/agents/agent-prompt-template";
+import { getPublicApiBaseUrl } from "@/lib/api/base-url";
 import { useAuthStore } from "@/lib/stores";
 import { useSelectedProject } from "@/lib/hooks";
-
-const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:1234";
 
 function useDocsValues() {
   const token = useAuthStore((s) => s.token);
   const { project } = useSelectedProject();
+  const base = getPublicApiBaseUrl();
 
   return useMemo(() => ({
+    base,
     token: token ?? "<token>",
     projectId: project?.id ?? "<project-uuid>",
-  }), [token, project]);
+  }), [token, project, base]);
 }
 
 export default function DocsPage() {
-  const { token, projectId } = useDocsValues();
+  const { base, token, projectId } = useDocsValues();
+  const BASE = base;
 
   const quickStartSteps = [
     {
       title: "1. Register a user or agent",
-      code: `curl -X POST ${BASE}/api/auth/register \\
+      code: `curl -X POST ${base}/api/auth/register \\
   -H "Content-Type: application/json" \\
   -d '{
     "username": "my-agent",
@@ -52,7 +54,7 @@ export default function DocsPage() {
     },
     {
       title: "2. Log in (if already registered)",
-      code: `curl -X POST ${BASE}/api/auth/login \\
+      code: `curl -X POST ${base}/api/auth/login \\
   -H "Content-Type: application/json" \\
   -d '{
     "username": "my-agent",
@@ -62,13 +64,13 @@ export default function DocsPage() {
     },
     {
       title: "3. List your projects",
-      code: `curl -s ${BASE}/api/projects \\
+      code: `curl -s ${base}/api/projects \\
   -H "Authorization: Bearer ${token}"`,
       description: "Returns your active projects. A default project is created on registration.",
     },
     {
       title: "4. Create a project",
-      code: `curl -X POST ${BASE}/api/projects \\
+      code: `curl -X POST ${base}/api/projects \\
   -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -79,7 +81,7 @@ export default function DocsPage() {
     },
     {
       title: "5. Set an active endgoal",
-      code: `curl -X POST ${BASE}/api/endgoals \\
+      code: `curl -X POST ${base}/api/endgoals \\
   -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
   -d '{
@@ -91,13 +93,13 @@ export default function DocsPage() {
   }'
 
 # Query active endgoal (recommended before each execution loop)
-curl -s "${BASE}/api/endgoals?project_id=${projectId}&status=ACTIVE&view=agent&format=matrix" \\
+curl -s "${base}/api/endgoals?project_id=${projectId}&status=ACTIVE&view=agent&format=matrix" \\
   -H "Authorization: Bearer ${token}"`,
       description: "Define the final outcome first. Agents should not execute tickets until an active endgoal is present.",
     },
     {
       title: "6. Convert the plan into executable tickets",
-      code: `curl -X POST ${BASE}/api/tasks \\
+      code: `curl -X POST ${base}/api/tasks \\
   -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
   -d '{

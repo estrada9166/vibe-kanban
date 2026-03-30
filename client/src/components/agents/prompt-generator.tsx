@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { CopyButton } from "@/components/shared/copy-button";
 import { CodeBlock } from "@/components/shared/code-block";
+import { getPublicApiBaseUrl } from "@/lib/api/base-url";
 import { useAuthStore } from "@/lib/stores";
 import { useSelectedProject } from "@/lib/hooks";
 import { useAgentGallery } from "@/lib/hooks";
@@ -25,9 +26,8 @@ import {
   type LlmProduct,
 } from "./agent-prompt-template";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:1234";
-
 export function PromptGenerator() {
+  const apiUrl = getPublicApiBaseUrl();
   const token = useAuthStore((s) => s.token);
   const { project, isLoading: projectLoading } = useSelectedProject();
   const { data: galleryAgents } = useAgentGallery();
@@ -51,7 +51,7 @@ export function PromptGenerator() {
   const prompt = useMemo(() => {
     if (!token || !project) return null;
     return generateAgentPrompt({
-      apiUrl: API_URL,
+      apiUrl,
       token,
       projectId: project.id,
       role: role || undefined,
@@ -60,12 +60,12 @@ export function PromptGenerator() {
       businessContext: project.business_context,
       llmBusinessContext: project.llm_business_context,
     });
-  }, [token, project, role, includeAgents, agentSummaries, product]);
+  }, [token, project, role, includeAgents, agentSummaries, product, apiUrl]);
 
   const setupGuide = useMemo(() => {
     if (!project) return null;
-    return getProductSetupGuide(product, { apiUrl: API_URL, projectId: project.id });
-  }, [product, project]);
+    return getProductSetupGuide(product, { apiUrl, projectId: project.id });
+  }, [product, project, apiUrl]);
 
   if (projectLoading) {
     return (
@@ -127,9 +127,9 @@ export function PromptGenerator() {
               </label>
               <div className="flex items-center gap-2">
                 <code className="flex-1 truncate rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-sm">
-                  {API_URL}
+                  {apiUrl}
                 </code>
-                <CopyButton text={API_URL} label="" size="icon" variant="ghost" />
+                <CopyButton text={apiUrl} label="" size="icon" variant="ghost" />
               </div>
             </div>
 

@@ -9,15 +9,16 @@ import { CopyButton } from "@/components/shared/copy-button";
 import { TokenManager } from "@/components/settings/token-manager";
 import { AccountForm } from "@/components/settings/account-form";
 import { BusinessContextEditor } from "@/components/settings/business-context-editor";
+import { getPublicApiBaseUrl } from "@/lib/api/base-url";
 import { useAuthStore } from "@/lib/stores";
 import { useSelectedProject } from "@/lib/hooks";
 import { authApi } from "@/lib/api";
 import { toast } from "sonner";
 import { useState } from "react";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:1234";
-
 export default function SettingsPage() {
+  const apiUrl = getPublicApiBaseUrl();
+  const API_URL = apiUrl;
   const router = useRouter();
   const logout = useAuthStore((s) => s.logout);
   const setToken = useAuthStore((s) => s.setToken);
@@ -49,15 +50,15 @@ export default function SettingsPage() {
   const curlExamples = [
     {
       label: "List tasks",
-      command: `curl -s -H "Authorization: Bearer ${bearerToken}" "${API_URL}/api/tasks?project_id=${projectId}"`,
+      command: `curl -s -H "Authorization: Bearer ${bearerToken}" "${apiUrl}/api/tasks?project_id=${projectId}"`,
     },
     {
       label: "Create task",
-      command: `curl -s -X POST -H "Authorization: Bearer ${bearerToken}" -H "Content-Type: application/json" -d '{"project_id":"${projectId}","tasks":[{"title":"My task"}]}' "${API_URL}/api/tasks"`,
+      command: `curl -s -X POST -H "Authorization: Bearer ${bearerToken}" -H "Content-Type: application/json" -d '{"project_id":"${projectId}","tasks":[{"title":"My task"}]}' "${apiUrl}/api/tasks"`,
     },
     {
       label: "Agent gallery",
-      command: `curl -s "${API_URL}/api/agents/gallery"`,
+      command: `curl -s "${apiUrl}/api/agents/gallery"`,
     },
   ];
 
@@ -88,9 +89,9 @@ export default function SettingsPage() {
             </label>
             <div className="flex items-center gap-2">
               <code className="flex-1 rounded-md border border-border bg-muted/30 px-3 py-2 font-mono text-sm">
-                {API_URL}
+                {apiUrl}
               </code>
-              <CopyButton text={API_URL} label="Copy" />
+              <CopyButton text={apiUrl} label="Copy" />
             </div>
           </div>
 

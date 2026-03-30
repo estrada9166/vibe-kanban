@@ -1,6 +1,7 @@
 import type { ApiError as ApiErrorType } from "@/lib/types";
+import { getPublicApiBaseUrl } from "@/lib/api/base-url";
 
-const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:1234";
+const BASE_URL = getPublicApiBaseUrl();
 
 export class ApiError extends Error {
   status: number;
